@@ -44,6 +44,7 @@ import {
   KHAI_THI_DEFAULT_THUMBNAIL,
 } from "@/constants";
 import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../utils/content-type";
+import { syncOriginInContent } from "../utils/origin-content";
 import { ConfirmModal } from "./confirm-modal";
 
 /**
@@ -676,18 +677,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       });
     }
 
-    // If origin is allowed, update or prepend/remove formatted origin tag in content
-    const originVal = shouldShowOrigin ? origin.trim() : "";
-    if (shouldShowOrigin) {
-      const originHtml = originVal
-        ? `<p><strong style="background-color: rgb(255, 255, 255); color: rgb(41, 41, 41);">${originVal}</strong></p>`
-        : "";
-      const originPattern = /^<p><strong style="background-color: rgb\(255, 255, 255\); color: rgb\(41, 41, 41\);">.*?<\/strong><\/p>/;
-      if (finalContent && originPattern.test(finalContent)) {
-        finalContent = finalContent.replace(originPattern, originHtml);
-      } else if (originHtml) {
-        finalContent = finalContent ? `${originHtml}${finalContent}` : originHtml;
-      }
+    // If origin is allowed (for non-step posts), synchronize the leading origin line in content
+    if (shouldShowOrigin && !isNiemKinhPost) {
+      finalContent = syncOriginInContent(finalContent, origin, post.origin);
     }
 
     const payload: UpdatePostPayloadType = {

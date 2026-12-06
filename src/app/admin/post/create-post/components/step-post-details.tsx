@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { CreatePostFormValues } from "../../types/post-form.type";
 import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../../utils/content-type";
+import { syncOriginInContent } from "../../utils/origin-content";
 import { AudioUpload } from "./audio-upload";
 
 /**
@@ -357,16 +358,9 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
         });
       }
 
-      // If origin is entered, prepend formatted origin tag to the beginning of content for payload
-      const originVal = formValues.origin?.trim();
-      if (originVal) {
-        const originHtml = `<p><strong style="background-color: rgb(255, 255, 255); color: rgb(41, 41, 41);">${originVal}</strong></p>`;
-        const originPattern = /^<p><strong style="background-color: rgb\(255, 255, 255\); color: rgb\(41, 41, 41\);">.*?<\/strong><\/p>/;
-        if (finalContent && originPattern.test(finalContent)) {
-          finalContent = finalContent.replace(originPattern, originHtml);
-        } else {
-          finalContent = finalContent ? `${originHtml}${finalContent}` : originHtml;
-        }
+      // If origin is entered for Khai Thi post, synchronize formatted origin tag at the start of content
+      if (isKhaiThiPost && formValues.origin?.trim()) {
+        finalContent = syncOriginInContent(finalContent, formValues.origin);
       }
 
       // Construct list of all attachments to save (editor images + PDF if attached)
