@@ -4,14 +4,13 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  Image as ImageIcon,
   Layers,
-  MoveDown,
-  MoveUp,
   PenLine,
   Plus,
   Trash2,
 } from "lucide-react";
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui";
 import { NiemKinhAccordion } from "@/components/post";
@@ -19,12 +18,17 @@ import {
   DEFAULT_GENERIC_STEP_DATA,
   DEFAULT_NIEM_KINH_DATA,
   NiemKinhContentData,
+  NiemKinhStepImageButton,
   NiemKinhStepItem,
+  extractStepImageButtonIdsFromHtml,
   parseNiemKinhContent,
+  removeStepImageButtonHtml,
   serializeNiemKinhContent,
+  updateStepImageButtonHtml,
 } from "../../types/niem-kinh.type";
 import { isNiemKinh } from "../../utils/content-type";
-import { RichTextEditor } from "./rich-text-editor";
+import { RichTextEditor, type StepImageButtonEmbedData } from "./rich-text-editor";
+import { StepImageButtonModal } from "./step-image-button-modal";
 
 interface NiemKinhStepEditorProps {
   value: string;
@@ -56,10 +60,23 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
   }, [value, isNiemKinhCategory]);
 
   const [subtitle, setSubtitle] = useState<string>(
-    initialData.subtitle || (isNiemKinhCategory ? "(Cho người mới bắt đầu)\n(每日功課步驟(初學者))" : "")
+    initialData.subtitle || (isNiemKinhCategory ? "(Cho người mới bắt đầu)" : "")
   );
   const [steps, setSteps] = useState<NiemKinhStepItem[]>(initialData.steps);
   const lastSerializedValueRef = React.useRef<string>(value);
+  const stepsRef = useRef<NiemKinhStepItem[]>(steps);
+  stepsRef.current = steps;
+  const subtitleRef = useRef<string>(subtitle);
+  subtitleRef.current = subtitle;
+  const suppressNextContentChangeRef = useRef(false);
+
+  const [imageButtonModalState, setImageButtonModalState] = useState<{
+    isOpen: boolean;
+    stepId: string;
+    stepTitle: string;
+    initialButton: NiemKinhStepImageButton | null;
+    insertEmbed?: (btn: StepImageButtonEmbedData) => string;
+  } | null>(null);
 
   // Expanded steps in edit mode (Step 1 expanded by default)
   const [expandedStepIds, setExpandedStepIds] = useState<Set<string>>(() => {
@@ -142,20 +159,112 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
 
   // Update step title
   const handleUpdateStepTitle = (stepId: string, newTitle: string) => {
-    const updated = steps.map((s) =>
-      s.id === stepId ? { ...s, title: newTitle } : s
-    );
+    const updated = steps.map((s) => (s.id === stepId ? { ...s, title: newTitle } : s));
     setSteps(updated);
     notifyParent(subtitle, updated);
   };
 
   // Update step content
   const handleUpdateStepContent = (stepId: string, newContent: string) => {
-    const updated = steps.map((s) =>
+    if (suppressNextContentChangeRef.current) return;
+    const updated = stepsRef.current.map((s) =>
       s.id === stepId ? { ...s, content: newContent } : s
     );
     setSteps(updated);
-    notifyParent(subtitle, updated);
+    notifyParent(subtitleRef.current, updated);
+  };
+
+  // Request adding an inline image button at cursor
+  const handleRequestAddImageButton = (
+    stepId: string,
+    stepTitle: string,
+    insertEmbed: (btn: StepImageButtonEmbedData) => string
+  ) => {
+    setImageButtonModalState({
+      isOpen: true,
+      stepId,
+      stepTitle,
+      initialButton: null,
+      insertEmbed,
+    });
+  };
+
+  // Request editing an existing inline image button clicked inside RichTextEditor
+  const handleRequestEditImageButton = (stepId: string, btnId: string) => {
+    const targetStep = stepsRef.current.find((s) => s.id === stepId);
+    if (!targetStep) return;
+    const found = targetStep.imageButtons?.find((b) => b.id === btnId);
+    if (!found) return;
+
+    setImageButtonModalState({
+      isOpen: true,
+      stepId,
+      stepTitle: targetStep.title,
+      initialButton: found,
+    });
+  };
+
+  // Save inline image button (add or update) atomically
+  const handleSaveImageButton = (savedButton: NiemKinhStepImageButton) => {
+    if (!imageButtonModalState) return;
+    const { stepId, initialButton, insertEmbed } = imageButtonModalState;
+
+    if (!initialButton && insertEmbed) {
+      suppressNextContentChangeRef.current = true;
+      const newHtml = insertEmbed({
+        id: savedButton.id,
+        title: savedButton.title,
+        count: savedButton.images.length,
+      });
+      suppressNextContentChangeRef.current = false;
+
+      const updated = stepsRef.current.map((s) => {
+        if (s.id !== stepId) return s;
+        return {
+          ...s,
+          content: newHtml,
+          imageButtons: [...(s.imageButtons || []), savedButton],
+        };
+      });
+      setSteps(updated);
+      notifyParent(subtitleRef.current, updated);
+      return;
+    }
+
+    // Edit existing button
+    const updated = stepsRef.current.map((s) => {
+      if (s.id !== stepId) return s;
+      const existingButtons = s.imageButtons || [];
+      const exists = existingButtons.some((b) => b.id === savedButton.id);
+      const nextButtons = exists
+        ? existingButtons.map((b) => (b.id === savedButton.id ? savedButton : b))
+        : [...existingButtons, savedButton];
+      return {
+        ...s,
+        content: updateStepImageButtonHtml(s.content, savedButton),
+        imageButtons: nextButtons,
+      };
+    });
+    setSteps(updated);
+    notifyParent(subtitleRef.current, updated);
+  };
+
+  // Delete inline image button from both step.imageButtons and step.content HTML
+  const handleDeleteImageButton = (buttonId: string) => {
+    if (!imageButtonModalState) return;
+    const { stepId } = imageButtonModalState;
+
+    const updated = stepsRef.current.map((s) => {
+      if (s.id !== stepId) return s;
+      const nextButtons = (s.imageButtons || []).filter((b) => b.id !== buttonId);
+      return {
+        ...s,
+        content: removeStepImageButtonHtml(s.content, buttonId),
+        ...(nextButtons.length > 0 ? { imageButtons: nextButtons } : { imageButtons: undefined }),
+      };
+    });
+    setSteps(updated);
+    notifyParent(subtitleRef.current, updated);
   };
 
   // Move step up
@@ -238,27 +347,29 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
   return (
     <div className="space-y-4">
       {/* 1. Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#EDE5D8] pb-3">
+      <div className="flex flex-col gap-3 border-b border-[#EDE5D8] pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <Layers className="h-5 w-5 text-amber-700 shrink-0" />
+          <Layers className="h-5 w-5 shrink-0 text-amber-700" />
           <div>
             <h3 className="text-sm font-bold text-neutral-900">
-              Nội dung bài viết Niệm Kinh (Các bước tụng niệm) <span className="text-amber-700">*</span>
+              Nội dung bài viết Niệm Kinh (Các bước tụng niệm){" "}
+              <span className="text-amber-700">*</span>
             </h3>
             <p className="text-xs text-neutral-500">
-              Nhập các bước theo mẫu trình bày từng bước (có thể cộng thêm bước và soạn thảo văn bản).
+              Nhập các bước theo mẫu trình bày từng bước (có thể cộng thêm bước và soạn thảo văn
+              bản).
             </p>
           </div>
         </div>
 
         {/* Edit / Preview Tabs */}
-        <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-medium shrink-0">
+        <div className="flex shrink-0 items-center rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-xs font-medium">
           <button
             type="button"
             onClick={() => setActiveTab("edit")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors cursor-pointer ${
+            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
               activeTab === "edit"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
+                ? "bg-white font-semibold text-neutral-900 shadow-2xs"
                 : "text-neutral-500 hover:text-neutral-900"
             }`}
           >
@@ -268,9 +379,9 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab("preview")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors cursor-pointer ${
+            className={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
               activeTab === "preview"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
+                ? "bg-white font-semibold text-neutral-900 shadow-2xs"
                 : "text-neutral-500 hover:text-neutral-900"
             }`}
           >
@@ -284,10 +395,10 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
       {activeTab === "edit" ? (
         <div className="space-y-4">
           {/* Subtitle / Note Field */}
-          <div className="rounded-xl border border-amber-200/90 bg-[#FAF7F0] p-4 space-y-1.5">
+          <div className="space-y-1.5 rounded-xl border border-amber-200/90 bg-[#FAF7F0] p-4">
             <label
               htmlFor={subtitleId}
-              className="block text-xs font-bold text-amber-900 uppercase tracking-wider"
+              className="block text-xs font-bold tracking-wider text-amber-900 uppercase"
             >
               Phụ đề / Lời dẫn đầu mục (hiển thị căn giữa trên cùng)
             </label>
@@ -296,16 +407,14 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
               rows={2}
               value={subtitle}
               onChange={handleSubtitleChange}
-              placeholder="(Cho người mới bắt đầu)&#10;(每日功課步驟(初學者))"
-              className="w-full rounded-lg border border-amber-300/80 bg-white p-2.5 text-xs sm:text-sm text-neutral-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20"
+              placeholder="(Cho người mới bắt đầu)"
+              className="w-full rounded-lg border border-amber-300/80 bg-white p-2.5 text-xs text-neutral-900 transition outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 sm:text-sm"
             />
-            <p className="text-[11px] text-neutral-500">
-              Ví dụ: (Cho người mới bắt đầu) xuống dòng (每日功課步驟(初學者))
-            </p>
+            <p className="text-[11px] text-neutral-500">Ví dụ: (Cho người mới bắt đầu)</p>
           </div>
 
           {/* Quick controls: Expand all / Collapse all */}
-          <div className="flex items-center justify-between text-xs text-neutral-600 px-1">
+          <div className="flex items-center justify-between px-1 text-xs text-neutral-600">
             <span className="font-semibold text-neutral-700">
               Danh sách các bước ({steps.length} bước)
             </span>
@@ -313,7 +422,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
               <button
                 type="button"
                 onClick={handleExpandAll}
-                className="hover:text-amber-800 hover:underline cursor-pointer"
+                className="cursor-pointer hover:text-amber-800 hover:underline"
               >
                 Mở tất cả
               </button>
@@ -321,7 +430,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
               <button
                 type="button"
                 onClick={handleCollapseAll}
-                className="hover:text-amber-800 hover:underline cursor-pointer"
+                className="cursor-pointer hover:text-amber-800 hover:underline"
               >
                 Thu gọn tất cả
               </button>
@@ -336,41 +445,66 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
               return (
                 <div
                   key={step.id}
-                  className={`rounded-xl border transition-all overflow-hidden ${
+                  className={`overflow-hidden rounded-xl border transition-all ${
                     isExpanded
                       ? "border-amber-300 shadow-2xs"
                       : "border-amber-200/80 hover:border-amber-300"
                   }`}
                 >
                   {/* Step Header Bar (Styling matching the screenshot) */}
-                  <div className="flex items-center justify-between bg-[#FEDA7A] px-3 sm:px-4 py-2.5 select-none transition-colors">
+                  <div className="flex items-center justify-between bg-[#FEDA7A] px-3 py-2.5 transition-colors select-none sm:px-4">
                     {/* Left: Expand/collapse toggle + Title */}
                     <button
                       type="button"
                       onClick={() => toggleStepExpand(step.id)}
-                      className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer group"
+                      className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
                     >
-                      <span className="text-lg font-black text-[#7A1C16] leading-none shrink-0 w-4 text-center font-mono">
+                      <span className="w-4 shrink-0 text-center font-mono text-lg leading-none font-black text-[#7A1C16]">
                         {isExpanded ? "—" : "+"}
                       </span>
-                      <span className="text-sm font-bold text-[#7A1C16] truncate group-hover:underline">
+                      <span className="truncate text-sm font-bold text-[#7A1C16] group-hover:underline">
                         {step.title || `Bước ${index + 1}`}
                       </span>
                       {!isExpanded && step.content && (
-                        <span className="text-[11px] text-amber-900/70 italic truncate hidden md:inline">
+                        <span className="hidden truncate text-[11px] text-amber-900/70 italic md:inline">
                           (Đã có nội dung)
                         </span>
                       )}
+                      {!isExpanded &&
+                        (() => {
+                          const allBtns = step.imageButtons || [];
+                          if (allBtns.length === 0) return null;
+                          const embeddedIds = new Set(
+                            extractStepImageButtonIdsFromHtml(step.content)
+                          );
+                          const activeBtns =
+                            embeddedIds.size > 0
+                              ? allBtns.filter((b) => embeddedIds.has(b.id))
+                              : allBtns;
+                          if (activeBtns.length === 0) return null;
+                          const totalImages = activeBtns.reduce(
+                            (sum, b) => sum + b.images.length,
+                            0
+                          );
+                          return (
+                            <span className="hidden shrink-0 items-center gap-1 rounded-full border border-amber-800/20 bg-amber-900/10 px-2 py-0.5 text-[11px] font-semibold text-[#7A1C16] sm:inline-flex">
+                              <ImageIcon className="h-3 w-3" />
+                              <span>
+                                {activeBtns.length} nút · {totalImages} ảnh
+                              </span>
+                            </span>
+                          );
+                        })()}
                     </button>
 
                     {/* Right: Actions (Move up, Move down, Delete) */}
-                    <div className="flex items-center gap-1 shrink-0 ml-2">
+                    <div className="ml-2 flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleMoveUp(index)}
                         disabled={index === 0}
                         title="Di chuyển lên"
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-100/80 text-amber-900 hover:bg-amber-200 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-amber-100/80 text-amber-900 transition hover:bg-amber-200 disabled:pointer-events-none disabled:opacity-30"
                       >
                         <ChevronUp className="h-4 w-4" />
                       </button>
@@ -380,7 +514,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
                         onClick={() => handleMoveDown(index)}
                         disabled={index === steps.length - 1}
                         title="Di chuyển xuống"
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-100/80 text-amber-900 hover:bg-amber-200 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-amber-100/80 text-amber-900 transition hover:bg-amber-200 disabled:pointer-events-none disabled:opacity-30"
                       >
                         <ChevronDown className="h-4 w-4" />
                       </button>
@@ -390,7 +524,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
                         onClick={() => handleDeleteStep(step.id)}
                         disabled={steps.length <= 1}
                         title="Xóa bước này"
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-red-100/80 text-red-700 hover:bg-red-200 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-red-100/80 text-red-700 transition hover:bg-red-200 disabled:pointer-events-none disabled:opacity-30"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -399,37 +533,49 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
 
                   {/* Step Expanded Form Panel */}
                   {isExpanded && (
-                    <div className="p-4 sm:p-5 bg-[#FEF9EE] border-t border-amber-200/60 space-y-4">
+                    <div className="space-y-4 border-t border-amber-200/60 bg-[#FEF9EE] p-4 sm:p-5">
                       {/* Title Edit Field */}
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1">
+                        <label className="mb-1 block text-xs font-bold text-neutral-700">
                           Tiêu đề bước (vd: Bước 1, Niệm các chú nhỏ, Bước 6, Lưu ý...):
                         </label>
                         <input
                           type="text"
                           value={step.title}
-                          onChange={(e) =>
-                            handleUpdateStepTitle(step.id, e.target.value)
-                          }
+                          onChange={(e) => handleUpdateStepTitle(step.id, e.target.value)}
                           placeholder={`Bước ${index + 1}`}
-                          className="w-full sm:w-80 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-neutral-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20"
+                          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 sm:w-80 sm:text-sm"
                         />
                       </div>
 
                       {/* Rich Text Editor for this specific step */}
                       <div>
-                        <label className="block text-xs font-bold text-neutral-700 mb-1">
+                        <label className="mb-1 block text-xs font-bold text-neutral-700">
                           Nội dung của bước này (Trình soạn thảo văn bản):
                         </label>
                         <RichTextEditor
                           value={step.content}
-                          onChange={(content) =>
-                            handleUpdateStepContent(step.id, content)
-                          }
+                          onChange={(content) => handleUpdateStepContent(step.id, content)}
                           placeholder={`Nhập kinh văn, số biến niệm, chỉ dẫn cho ${step.title}...`}
                           hideHeader={true}
                           minHeight="140px"
+                          enableStepImageButton={true}
+                          onRequestAddStepImageButton={(insertEmbed) =>
+                            handleRequestAddImageButton(
+                              step.id,
+                              step.title || `Bước ${index + 1}`,
+                              insertEmbed
+                            )
+                          }
+                          onEditStepImageButton={(btnId) =>
+                            handleRequestEditImageButton(step.id, btnId)
+                          }
                         />
+                        <p className="mt-1.5 text-[11px] text-neutral-500">
+                          Mẹo: Đặt con trỏ vào vị trí muốn chèn rồi bấm{" "}
+                          <strong className="text-amber-800">«Thêm file chi tiết»</strong> trên
+                          thanh công cụ. Bấm trực tiếp vào nút đã chèn để đổi chữ hoặc sửa ảnh.
+                        </p>
                       </div>
                     </div>
                   )}
@@ -444,7 +590,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
               type="button"
               onClick={handleAddStep}
               variant="golden"
-              className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl py-3 px-6 shadow-sm font-semibold text-sm transition-all cursor-pointer"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold shadow-sm transition-all sm:w-auto"
             >
               <Plus className="h-4 w-4" />
               <span>Cộng thêm bước</span>
@@ -453,7 +599,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
         </div>
       ) : (
         /* 3. TAB: XEM TRƯỚC HIỂN THỊ (PREVIEW MODE) */
-        <div className="rounded-2xl border border-amber-200/90 bg-white p-5 sm:p-8 shadow-2xs space-y-6">
+        <div className="space-y-6 rounded-2xl border border-amber-200/90 bg-white p-5 shadow-2xs sm:p-8">
           <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
               <Eye className="h-4 w-4" />
@@ -469,6 +615,15 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
       )}
 
       {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+
+      <StepImageButtonModal
+        isOpen={Boolean(imageButtonModalState?.isOpen)}
+        stepTitle={imageButtonModalState?.stepTitle}
+        initialButton={imageButtonModalState?.initialButton}
+        onClose={() => setImageButtonModalState(null)}
+        onSave={handleSaveImageButton}
+        onDelete={handleDeleteImageButton}
+      />
     </div>
   );
 };

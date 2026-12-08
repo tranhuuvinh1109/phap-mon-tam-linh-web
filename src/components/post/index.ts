@@ -4,6 +4,7 @@ export * from "./post-content-renderer";
 export * from "./post-detail-modal";
 export * from "./post-detail-client";
 export * from "./niem-kinh-accordion";
+export * from "./niem-kinh-image-viewer-modal";
 export * from "./pdf-viewer";
 export * from "./bach-thoai-history-sidebar";
 export * from "./single-category-post-view";

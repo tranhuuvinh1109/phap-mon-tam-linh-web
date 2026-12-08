@@ -32,6 +32,55 @@ const ReactQuill = dynamic(
         };
         Quill.register(Image, true);
       }
+
+      const Embed = Quill.import("blots/embed") as any;
+      if (Embed && !Quill.imports?.["formats/stepImageButton"]) {
+        class StepImageButtonBlot extends Embed {
+          static blotName = "stepImageButton";
+          static tagName = "SPAN";
+          static className = "ql-step-image-btn";
+
+          static create(value: { id: string; title: string; count?: number }) {
+            const node = super.create() as HTMLElement;
+            const id =
+              typeof value === "object" && value?.id ? String(value.id) : "";
+            const title =
+              typeof value === "object" && value?.title
+                ? String(value.title)
+                : "Mở để xem ảnh";
+            const count =
+              typeof value === "object" && typeof value?.count === "number"
+                ? value.count
+                : 0;
+
+            node.setAttribute("data-step-btn-id", id);
+            node.setAttribute("data-step-btn-title", title);
+            node.setAttribute("data-step-btn-count", String(count));
+            node.setAttribute("role", "button");
+            node.setAttribute("tabindex", "0");
+            node.textContent = title;
+            return node;
+          }
+
+          static value(node: HTMLElement) {
+            return {
+              id: node.getAttribute("data-step-btn-id") || "",
+              title:
+                node.getAttribute("data-step-btn-title") ||
+                node.textContent?.replace(/\uFEFF/g, "").trim() ||
+                "",
+              count: Number(node.getAttribute("data-step-btn-count") || "0"),
+            };
+          }
+        }
+        Quill.register(StepImageButtonBlot, true);
+      }
+
+      const icons = Quill.import("ui/icons") as Record<string, string> | undefined;
+      if (icons && !icons["stepImageButton"]) {
+        icons["stepImageButton"] =
+          '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px;flex-shrink:0;"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>Thêm file chi tiết</span>';
+      }
     }
     return function ReactQuillWrapper({
       forwardedRef,
@@ -96,6 +145,12 @@ export function convertBlobUrlsToR2Urls(
   return result;
 }
 
+export interface StepImageButtonEmbedData {
+  id: string;
+  title: string;
+  count: number;
+}
+
 interface RichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -108,20 +163,12 @@ interface RichTextEditorProps {
   minHeight?: string;
   onPendingImagesChange?: (imagesMap: Map<string, File>) => void;
   onAttachmentsChange?: (attachments: UploadedEditorAttachment[]) => void;
+  enableStepImageButton?: boolean;
+  onRequestAddStepImageButton?: (
+    insertEmbed: (btn: StepImageButtonEmbedData) => string
+  ) => void;
+  onEditStepImageButton?: (buttonId: string) => void;
 }
-
-const QUILL_MODULES = {
-  toolbar: [
-    [{ header: [1, 2, 3, false] }],
-    [{ color: [] }, { background: [] }],
-    ["bold", "italic", "underline", "strike"],
-    [{ list: "ordered" }, { list: "bullet" }],
-    ["blockquote", "code-block"],
-    [{ align: [] }],
-    ["link", "image"],
-    ["clean"],
-  ],
-};
 
 const QUILL_FORMATS = [
   "header",
@@ -137,6 +184,7 @@ const QUILL_FORMATS = [
   "align",
   "link",
   "image",
+  "stepImageButton",
 ];
 
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({
@@ -151,10 +199,17 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   minHeight = "220px",
   onPendingImagesChange,
   onAttachmentsChange,
+  enableStepImageButton = false,
+  onRequestAddStepImageButton,
+  onEditStepImageButton,
 }) => {
   const [activeTab, setActiveTab] = useState<"edit" | "preview">("edit");
   const quillRef = useRef<any>(null);
   const pendingImagesMapRef = useRef<Map<string, File>>(new Map());
+  const onRequestAddStepImageButtonRef = useRef(onRequestAddStepImageButton);
+  onRequestAddStepImageButtonRef.current = onRequestAddStepImageButton;
+  const onEditStepImageButtonRef = useRef(onEditStepImageButton);
+  onEditStepImageButtonRef.current = onEditStepImageButton;
 
   // Custom Image Handler: Instant Local Preview via URL.createObjectURL for multiple images
   // Files are kept in memory and uploaded in parallel only when user submits the post
@@ -209,26 +264,74 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     };
   }, [onChange, onPendingImagesChange]);
 
-  const modules = useMemo(
-    () => ({
+  const stepImageButtonHandler = useCallback(() => {
+    const requestAdd = onRequestAddStepImageButtonRef.current;
+    if (!requestAdd) return;
+
+    const editor = quillRef.current?.getEditor
+      ? quillRef.current.getEditor()
+      : quillRef.current;
+
+    if (!editor) {
+      toast.error("Trình soạn thảo chưa sẵn sàng. Vui lòng thử lại.");
+      return;
+    }
+
+    const range = editor.getSelection();
+    const insertIndex = range
+      ? range.index
+      : Math.max(0, (editor.getLength?.() ?? 1) - 1);
+
+    requestAdd((btn) => {
+      editor.insertEmbed(insertIndex, "stepImageButton", btn, "user");
+      editor.insertText(insertIndex + 1, " ", "user");
+      editor.setSelection(insertIndex + 2, 0, "silent");
+      return editor.root?.innerHTML || "";
+    });
+  }, []);
+
+  const modules = useMemo(() => {
+    const toolbarContainer: any[] = [
+      [{ header: [1, 2, 3, false] }],
+      [{ color: [] }, { background: [] }],
+      ["bold", "italic", "underline", "strike"],
+      [{ list: "ordered" }, { list: "bullet" }],
+      ["blockquote", "code-block"],
+      [{ align: [] }],
+      ["link", "image"],
+      ["clean"],
+    ];
+
+    if (enableStepImageButton) {
+      toolbarContainer.push(["stepImageButton"]);
+    }
+
+    return {
       toolbar: {
-        container: [
-          [{ header: [1, 2, 3, false] }],
-          [{ color: [] }, { background: [] }],
-          ["bold", "italic", "underline", "strike"],
-          [{ list: "ordered" }, { list: "bullet" }],
-          ["blockquote", "code-block"],
-          [{ align: [] }],
-          ["link", "image"],
-          ["clean"],
-        ],
+        container: toolbarContainer,
         handlers: {
           image: imageHandler,
+          ...(enableStepImageButton
+            ? { stepImageButton: stepImageButtonHandler }
+            : {}),
         },
       },
-    }),
-    [imageHandler]
-  );
+    };
+  }, [imageHandler, stepImageButtonHandler, enableStepImageButton]);
+
+  const handleEditorWrapperClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!enableStepImageButton) return;
+    const target = e.target as HTMLElement | null;
+    const btnEl = target?.closest<HTMLElement>("[data-step-btn-id]");
+    if (btnEl && btnEl.closest(".ql-editor")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const btnId = btnEl.getAttribute("data-step-btn-id");
+      if (btnId) {
+        onEditStepImageButtonRef.current?.(btnId);
+      }
+    }
+  };
 
   const handleChange = (content: string) => {
     // Quill outputs "<p><br></p>" when empty
@@ -288,6 +391,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           <div
             className="quill-editor-wrapper bg-white"
             style={{ "--quill-min-height": minHeight } as React.CSSProperties}
+            onClick={handleEditorWrapperClick}
           >
             <ReactQuill
               forwardedRef={quillRef}
@@ -367,6 +471,63 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         .quill-editor-wrapper .ql-snow.ql-toolbar button.ql-active .ql-fill,
         .quill-editor-wrapper .ql-snow .ql-toolbar button.ql-active .ql-fill {
           fill: #d97706;
+        }
+        .quill-editor-wrapper .ql-toolbar button.ql-stepImageButton {
+          width: auto !important;
+          height: 26px !important;
+          padding: 2px 10px !important;
+          display: inline-flex !important;
+          align-items: center;
+          gap: 4px;
+          border-radius: 8px;
+          border: 1px solid #f59e0b !important;
+          background-color: #fef3c7 !important;
+          color: #78350f !important;
+          font-size: 12px;
+          font-weight: 600;
+          line-height: 1;
+          white-space: nowrap;
+          transition: all 150ms ease;
+        }
+        .quill-editor-wrapper .ql-toolbar button.ql-stepImageButton:hover {
+          background-color: #fde68a !important;
+          border-color: #d97706 !important;
+          color: #78350f !important;
+        }
+        .quill-editor-wrapper .ql-toolbar button.ql-stepImageButton:hover svg {
+          stroke: #78350f !important;
+        }
+        .quill-editor-wrapper .ql-editor .ql-step-image-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 12px;
+          margin: 2px 4px;
+          border-radius: 10px;
+          border: 1px solid #f59e0b;
+          background: #fffbeb;
+          color: #7a1c16;
+          font-weight: 600;
+          font-size: 0.85em;
+          cursor: pointer;
+          user-select: none;
+          box-shadow: 0 1px 2px rgba(122, 28, 22, 0.08);
+          transition: all 150ms ease;
+          vertical-align: middle;
+        }
+        .quill-editor-wrapper .ql-editor .ql-step-image-btn::before {
+          content: "";
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          flex-shrink: 0;
+          background-color: #b45309;
+          -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E") no-repeat center / contain;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E") no-repeat center / contain;
+        }
+        .quill-editor-wrapper .ql-editor .ql-step-image-btn:hover {
+          background: #fef3c7;
+          border-color: #d97706;
         }
       `}</style>
     </div>
