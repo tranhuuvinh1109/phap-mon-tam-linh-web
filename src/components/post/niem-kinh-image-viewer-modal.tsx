@@ -5,6 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -12,6 +14,21 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { NiemKinhStepImageItem } from "@/app/admin/post/types";
+
+type FullscreenElement = HTMLDivElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+const getNativeFullscreenElement = (): Element | null => {
+  if (typeof document === "undefined") return null;
+  const doc = document as FullscreenDocument;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+};
 
 interface NiemKinhImageViewerModalProps {
   isOpen: boolean;
@@ -36,10 +53,17 @@ export const NiemKinhImageViewerModal: React.FC<
   const [loadedMap, setLoadedMap] = useState<Record<string, boolean>>({});
   const [errorMap, setErrorMap] = useState<Record<string, boolean>>({});
   const [retryMap, setRetryMap] = useState<Record<string, number>>({});
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isCssFullscreen, setIsCssFullscreen] = useState(false);
 
+  const isFullscreen = isNativeFullscreen || isCssFullscreen;
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const imagesLengthRef = useRef<number>(images.length);
   imagesLengthRef.current = images.length;
+  const isCssFullscreenRef = useRef(false);
+  isCssFullscreenRef.current = isCssFullscreen;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -54,6 +78,38 @@ export const NiemKinhImageViewerModal: React.FC<
   }, [isOpen, initialIndex, images]);
 
   useEffect(() => {
+    if (!isOpen) {
+      setIsNativeFullscreen(false);
+      setIsCssFullscreen(false);
+      return;
+    }
+
+    const handleFullscreenChange = () => {
+      const fsEl = getNativeFullscreenElement();
+      setIsNativeFullscreen(Boolean(fsEl && fsEl === stageRef.current));
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener(
+        "webkitfullscreenchange",
+        handleFullscreenChange
+      );
+      const doc = document as FullscreenDocument;
+      if (getNativeFullscreenElement() === stageRef.current) {
+        if (doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => {});
+        } else if (doc.webkitExitFullscreen) {
+          void doc.webkitExitFullscreen();
+        }
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen) return;
 
     const prevOverflow = document.body.style.overflow;
@@ -61,6 +117,15 @@ export const NiemKinhImageViewerModal: React.FC<
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (getNativeFullscreenElement()) {
+          return;
+        }
+        if (isCssFullscreenRef.current) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setIsCssFullscreen(false);
+          return;
+        }
         e.preventDefault();
         e.stopImmediatePropagation();
         onClose();
@@ -138,9 +203,56 @@ export const NiemKinhImageViewerModal: React.FC<
     setRetryMap((prev) => ({ ...prev, [activeKey]: (prev[activeKey] || 0) + 1 }));
   };
 
+  const handleEnterFullscreen = async () => {
+    const el = stageRef.current as FullscreenElement | null;
+    if (!el) {
+      setIsCssFullscreen(true);
+      return;
+    }
+
+    try {
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+        return;
+      }
+      if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+        return;
+      }
+    } catch {
+      // Fallback to CSS full-viewport mode below
+    }
+
+    setIsCssFullscreen(true);
+  };
+
+  const handleExitFullscreen = async () => {
+    setIsCssFullscreen(false);
+    const doc = document as FullscreenDocument;
+    if (!getNativeFullscreenElement()) return;
+
+    try {
+      if (doc.exitFullscreen) {
+        await doc.exitFullscreen();
+      } else if (doc.webkitExitFullscreen) {
+        await doc.webkitExitFullscreen();
+      }
+    } catch {
+      // Ignore exit errors
+    }
+  };
+
+  const handleToggleFullscreen = () => {
+    if (isFullscreen) {
+      void handleExitFullscreen();
+    } else {
+      void handleEnterFullscreen();
+    }
+  };
+
   const modalNode = (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -154,10 +266,10 @@ export const NiemKinhImageViewerModal: React.FC<
       {/* Centered Compact Dialog Card */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#EDE5D8] bg-white shadow-2xl animate-in zoom-in-95 duration-150"
+        className="relative z-10 flex h-[88dvh] max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#EDE5D8] bg-white shadow-2xl animate-in zoom-in-95 duration-150"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#EDE5D8] bg-[#FAF7F0] px-4 sm:px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EDE5D8] bg-[#FAF7F0] px-4 sm:px-5 py-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-100 text-amber-800">
               <BookOpen className="h-4 w-4" />
@@ -183,6 +295,25 @@ export const NiemKinhImageViewerModal: React.FC<
                 {currentIndex + 1} / {images.length}
               </span>
             )}
+            {!hasError && (
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                aria-label={
+                  isFullscreen ? "Thoát toàn màn hình" : "Xem toàn màn hình"
+                }
+                title={
+                  isFullscreen ? "Thoát toàn màn hình" : "Xem toàn màn hình"
+                }
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/60 hover:text-amber-800 transition cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -195,91 +326,174 @@ export const NiemKinhImageViewerModal: React.FC<
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto bg-[#FDFBF7] p-4 sm:p-5 flex flex-col items-center justify-center gap-3">
-          {/* Image Stage */}
-          <div
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            className="relative flex w-full min-h-[220px] items-center justify-center rounded-xl border border-[#EDE5D8] bg-white p-2 sm:p-3"
-          >
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-hidden bg-[#FDFBF7] px-1.5 py-3 sm:p-5">
+          {/* Image Stage Row */}
+          <div className="flex min-h-0 w-full flex-1 items-center gap-1 sm:gap-2">
             {hasMultiple && (
               <button
                 type="button"
                 onClick={handlePrev}
                 aria-label="Ảnh trước"
-                className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#EDE5D8] bg-white/90 text-neutral-700 shadow-sm hover:bg-amber-50 hover:text-amber-900 transition cursor-pointer"
+                className="flex shrink-0 items-center justify-center px-0.5 py-3 sm:px-1.5 text-neutral-500 hover:text-amber-800 active:scale-90 transition cursor-pointer"
               >
-                <ChevronLeft className="h-5 w-5" />
+                <ChevronLeft className="h-6 w-6 sm:h-7 sm:w-7" />
               </button>
             )}
 
-            {!isLoaded && !hasError && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="flex items-center gap-2 rounded-full bg-neutral-900/75 px-3 py-1.5 text-xs text-white">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
-                  <span>Đang tải ảnh...</span>
+            {/* Image Stage */}
+            <div
+              ref={stageRef}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              className={
+                isNativeFullscreen
+                  ? "relative flex h-full w-full flex-col overflow-hidden bg-black p-3 sm:p-5"
+                  : isCssFullscreen
+                    ? "fixed inset-0 z-[90] flex h-dvh w-screen flex-col overflow-hidden bg-black p-3 sm:p-5"
+                    : "relative flex h-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-[#EDE5D8] bg-white p-2 sm:p-3"
+              }
+            >
+              {isFullscreen && (
+                <div className="flex shrink-0 items-center justify-between gap-3 pb-2 text-white">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs sm:text-sm font-medium truncate">
+                      {title}
+                    </span>
+                    {hasMultiple && (
+                      <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
+                        {currentIndex + 1} / {images.length}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleExitFullscreen()}
+                    aria-label="Thoát toàn màn hình"
+                    title="Thoát toàn màn hình"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20 transition cursor-pointer"
+                  >
+                    <Minimize2 className="h-4 w-4" />
+                  </button>
                 </div>
-              </div>
-            )}
+              )}
 
-            {hasError ? (
-              <div className="flex flex-col items-center justify-center gap-2.5 py-8 text-center">
-                <p className="text-xs sm:text-sm text-neutral-600">
-                  Không thể tải hình ảnh này. Vui lòng thử lại.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRetryImage}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 transition cursor-pointer"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Thử tải lại</span>
-                </button>
+              <div className="relative flex h-full min-h-0 w-full flex-1 items-center justify-center gap-1 sm:gap-3 overflow-hidden">
+                {isFullscreen && hasMultiple && (
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    aria-label="Ảnh trước"
+                    className="flex shrink-0 items-center justify-center px-0.5 py-3 sm:px-1.5 text-white/75 hover:text-white active:scale-90 transition cursor-pointer"
+                  >
+                    <ChevronLeft className="h-6 w-6 sm:h-8 sm:w-8" />
+                  </button>
+                )}
+
+                <div className="relative flex h-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden">
+                  {!isLoaded && !hasError && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="flex items-center gap-2 rounded-full bg-neutral-900/75 px-3 py-1.5 text-xs text-white">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+                        <span>Đang tải ảnh...</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {hasError ? (
+                    <div className="flex flex-col items-center justify-center gap-2.5 py-8 text-center">
+                      <p
+                        className={`text-xs sm:text-sm ${
+                          isFullscreen ? "text-white/80" : "text-neutral-600"
+                        }`}
+                      >
+                        Không thể tải hình ảnh này. Vui lòng thử lại.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRetryImage}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 transition cursor-pointer"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Thử tải lại</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <img
+                      key={`${activeKey}-${retryCount}`}
+                      src={imageSrc}
+                      alt={
+                        activeImage.caption ||
+                        `${title} - Ảnh ${currentIndex + 1}`
+                      }
+                      onLoad={() => {
+                        setLoadedMap((prev) => ({
+                          ...prev,
+                          [activeKey]: true,
+                        }));
+                        setErrorMap((prev) => ({
+                          ...prev,
+                          [activeKey]: false,
+                        }));
+                      }}
+                      onError={() => {
+                        setLoadedMap((prev) => ({
+                          ...prev,
+                          [activeKey]: true,
+                        }));
+                        setErrorMap((prev) => ({
+                          ...prev,
+                          [activeKey]: true,
+                        }));
+                      }}
+                      className={`block h-auto max-h-full w-auto max-w-full object-contain transition-opacity duration-200 select-none ${
+                        isFullscreen ? "rounded-none" : "rounded-lg"
+                      } ${isLoaded ? "opacity-100" : "opacity-0"}`}
+                      draggable={false}
+                    />
+                  )}
+                </div>
+
+                {isFullscreen && hasMultiple && (
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    aria-label="Ảnh tiếp theo"
+                    className="flex shrink-0 items-center justify-center px-0.5 py-3 sm:px-1.5 text-white/75 hover:text-white active:scale-90 transition cursor-pointer"
+                  >
+                    <ChevronRight className="h-6 w-6 sm:h-8 sm:w-8" />
+                  </button>
+                )}
               </div>
-            ) : (
-              <img
-                key={`${activeKey}-${retryCount}`}
-                src={imageSrc}
-                alt={
-                  activeImage.caption || `${title} - Ảnh ${currentIndex + 1}`
-                }
-                onLoad={() => {
-                  setLoadedMap((prev) => ({ ...prev, [activeKey]: true }));
-                  setErrorMap((prev) => ({ ...prev, [activeKey]: false }));
-                }}
-                onError={() => {
-                  setLoadedMap((prev) => ({ ...prev, [activeKey]: true }));
-                  setErrorMap((prev) => ({ ...prev, [activeKey]: true }));
-                }}
-                className={`max-h-[60vh] w-auto max-w-full rounded-lg object-contain transition-opacity duration-200 select-none ${
-                  isLoaded ? "opacity-100" : "opacity-0"
-                }`}
-                draggable={false}
-              />
-            )}
+
+              {isFullscreen && activeImage.caption && (
+                <p className="shrink-0 pt-2 text-center text-xs sm:text-sm text-white/85">
+                  {activeImage.caption}
+                </p>
+              )}
+            </div>
 
             {hasMultiple && (
               <button
                 type="button"
                 onClick={handleNext}
                 aria-label="Ảnh tiếp theo"
-                className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#EDE5D8] bg-white/90 text-neutral-700 shadow-sm hover:bg-amber-50 hover:text-amber-900 transition cursor-pointer"
+                className="flex shrink-0 items-center justify-center px-0.5 py-3 sm:px-1.5 text-neutral-500 hover:text-amber-800 active:scale-90 transition cursor-pointer"
               >
-                <ChevronRight className="h-5 w-5" />
+                <ChevronRight className="h-6 w-6 sm:h-7 sm:w-7" />
               </button>
             )}
           </div>
 
           {/* Caption */}
           {activeImage.caption && (
-            <p className="text-center text-xs sm:text-sm text-neutral-700 px-2">
+            <p className="shrink-0 max-h-16 overflow-y-auto text-center text-xs sm:text-sm text-neutral-700 px-2">
               {activeImage.caption}
             </p>
           )}
 
           {/* Compact Thumbnail Strip */}
           {hasMultiple && (
-            <div className="flex w-full items-center justify-start sm:justify-center gap-2 overflow-x-auto pt-1 pb-0.5">
+            <div className="flex shrink-0 w-full items-center justify-start sm:justify-center gap-2 overflow-x-auto pt-1 pb-0.5">
               {images.map((img, idx) => {
                 const isActive = idx === currentIndex;
                 return (
@@ -306,7 +520,7 @@ export const NiemKinhImageViewerModal: React.FC<
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#EDE5D8] bg-white px-4 sm:px-5 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t border-[#EDE5D8] bg-white px-4 sm:px-5 py-3">
           <span className="text-[11px] text-neutral-500">
             {hasMultiple ? "Vuốt hoặc dùng mũi tên để chuyển ảnh" : ""}
           </span>
