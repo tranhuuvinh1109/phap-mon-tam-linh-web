@@ -177,27 +177,31 @@ export const ChapterDetailClient: React.FC<ChapterDetailClientProps> = ({
         </div>
 
         {/* 3. Chapter Hero Banner Card */}
-        <div className="relative overflow-hidden rounded-3xl border border-amber-900/10 bg-gradient-to-br from-[#3D2517] via-[#2A180E] to-[#1A0D07] p-5 sm:p-7 text-white shadow-md">
+        <div className="relative overflow-hidden rounded-3xl border border-amber-300/70 bg-gradient-to-br from-[#FFF9DB] via-[#FEF0A8] to-[#FDE073] p-5 sm:p-7 text-amber-950 shadow-md shadow-amber-400/20">
           <div className="relative z-10 flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-7">
             {/* 3D Book Thumbnail */}
-            <div className="relative aspect-[3/4.1] w-28 sm:w-32 md:w-36 shrink-0 overflow-hidden rounded-r-lg shadow-xl shadow-black/50 border border-white/10 flex">
-              <div className="relative flex h-full w-[14%] shrink-0 flex-col items-center justify-between border-r border-[#150B05] bg-gradient-to-r from-[#201208] via-[#3E2516] to-[#1D0F06] py-2">
-                <span className="text-[7px] font-black uppercase tracking-widest text-[#D7AF5B] opacity-85 [writing-mode:vertical-rl] rotate-180">
+            <div className="relative aspect-[3/4.1] w-28 sm:w-32 md:w-36 shrink-0 overflow-hidden rounded-l-[3px] rounded-r-xl border border-amber-400/70 shadow-lg shadow-amber-600/25 flex">
+              <div className="relative flex h-full w-[14%] shrink-0 flex-col items-center justify-between border-r border-amber-600/30 bg-gradient-to-r from-[#D97706] via-[#F59E0B] to-[#E08E0B] py-2">
+                <div className="absolute inset-y-0 left-0 w-0.5 bg-white/40" />
+                <span className="text-[14px] font-black uppercase tracking-widest text-[#FFFBEB] drop-shadow-[0_1px_1px_rgba(146,64,14,0.35)] [writing-mode:vertical-rl] rotate-180">
                   QUYỂN {chapterNumber}
                 </span>
               </div>
-              <div className="relative flex h-full flex-1 flex-col justify-between overflow-hidden bg-[#2D1B10] p-2">
+              <div className="relative flex h-full flex-1 flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FFF9D6] via-[#FDE68A] to-[#F5C542] p-2">
+                <div className="pointer-events-none absolute inset-1 z-10 rounded-sm border border-amber-500/30" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-500/15 via-white/25 to-amber-400/10" />
                 <div className="relative z-10 text-center">
-                  <span className="font-serif text-[8.5px] sm:text-[9.5px] font-extrabold uppercase tracking-wider text-[#F7E7CE] line-clamp-2 leading-tight block">
+                  <span className="font-serif text-[8.5px] sm:text-[9.5px] font-extrabold uppercase tracking-wider text-[#92400E] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)] line-clamp-2 leading-tight block">
                     {categoryName}
                   </span>
+                  <div className="mx-auto mt-0.5 h-[1px] w-6 rounded-full bg-gradient-to-r from-transparent via-amber-500/70 to-transparent" />
                 </div>
-                <div className="absolute inset-x-1.5 bottom-1.5 h-[52%] z-0 flex items-center justify-center overflow-hidden rounded-sm">
+                <div className="absolute inset-x-1 bottom-0.5 h-[58%] z-0 flex items-center justify-center overflow-hidden rounded-sm [mask-image:linear-gradient(to_bottom,transparent_0%,black_14%,black_100%)]">
                   <Image
                     src={coverImage}
                     alt={chapterTitle}
                     fill
-                    className="object-contain object-bottom drop-shadow-md"
+                    className="object-contain object-bottom drop-shadow-[0_2px_6px_rgba(217,119,6,0.2)]"
                   />
                 </div>
               </div>
@@ -205,17 +209,17 @@ export const ChapterDetailClient: React.FC<ChapterDetailClientProps> = ({
 
             {/* Chapter Info */}
             <div className="flex-1 text-center sm:text-left space-y-2.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 border border-amber-400/30">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-500/35">
                 <span>BẠCH THOẠI PHẬT PHÁP</span>
               </div>
 
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight uppercase">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-amber-900 tracking-tight uppercase">
                 {chapterTitle}
               </h1>
 
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs sm:text-sm text-neutral-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Headphones className="h-4 w-4 text-amber-400" />
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs sm:text-sm text-amber-800/85">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Headphones className="h-4 w-4 text-amber-600" />
                   <span>{meta?.total || rawPosts.length} bài giảng audio</span>
                 </span>
               </div>

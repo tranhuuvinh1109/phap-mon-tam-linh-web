@@ -38,13 +38,13 @@ export const ChapterBookGrid: React.FC<ChapterBookGridProps> = ({
             key={i}
             className="flex flex-col rounded-2xl p-2 sm:p-2.5 animate-pulse"
           >
-            <div className="relative aspect-[3/4.1] w-full shrink-0 overflow-hidden rounded-r-lg bg-neutral-200/80 flex shadow-sm">
-              <div className="h-full w-[12%] bg-neutral-300/80" />
-              <div className="flex-1 bg-neutral-200/60" />
+            <div className="relative aspect-[3/4.1] w-full shrink-0 overflow-hidden rounded-l-[3px] rounded-r-xl border border-amber-200/70 bg-amber-100/80 flex shadow-sm shadow-amber-300/20">
+              <div className="h-full w-[12%] bg-amber-300/70" />
+              <div className="flex-1 bg-yellow-100/70" />
             </div>
             <div className="mt-2.5 space-y-1.5">
-              <div className="h-3.5 w-3/4 rounded bg-neutral-200" />
-              <div className="h-3 w-1/3 rounded bg-neutral-200" />
+              <div className="h-3.5 w-3/4 rounded bg-amber-200/70" />
+              <div className="h-3 w-1/3 rounded bg-amber-100/80" />
             </div>
           </div>
         ))}

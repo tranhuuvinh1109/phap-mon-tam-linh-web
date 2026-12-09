@@ -385,7 +385,7 @@ export const BachThoaiClient: React.FC = () => {
         {/* 2. Header matching UI mockup , will be opened in the future*/}
         <div className="hidden flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2C180E] font-serif tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-amber-900 font-serif tracking-tight">
               Bạch Thoại Phật Pháp
             </h1>
             <p className="text-xs sm:text-sm font-medium text-neutral-500">
@@ -523,11 +523,11 @@ export const BachThoaiClient: React.FC = () => {
                   .map((group) => (
                     <div key={group.categoryId} className="space-y-3.5">
                       {/* Subcategory Section Header */}
-                      <div className="border-b border-amber-900/10 pb-2">
-                        <h2 className="text-base sm:text-lg md:text-xl font-bold text-[#2C180E] font-serif">
+                      <div className="border-b border-amber-300/50 pb-2">
+                        <h2 className="text-base sm:text-lg md:text-xl font-bold text-amber-900 font-serif">
                           {group.category}
                         </h2>
-                        <p className="text-xs sm:text-sm font-medium text-neutral-500">
+                        <p className="text-xs sm:text-sm font-medium text-amber-700/80">
                           {group.data.length} quyển • {group.total} bài giảng
                         </p>
                       </div>
