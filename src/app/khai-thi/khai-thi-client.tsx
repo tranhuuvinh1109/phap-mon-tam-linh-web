@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  Tag,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -228,19 +227,6 @@ export const KhaiThiClient: React.FC = () => {
   const { isLoading, isError, error, refetch, isFetching } = activeQuery;
   const posts: PostItemType[] = activeQuery.data?.data || [];
   const meta = activeQuery.data?.meta;
-
-  // Group items by category name for sectioned view when viewing ALL child categories
-  const groupedPosts = useMemo(() => {
-    const map = new Map<string, PostItemType[]>();
-    for (const post of posts) {
-      const key = post.category?.name || "Khai thị";
-      if (!map.has(key)) {
-        map.set(key, []);
-      }
-      map.get(key)!.push(post);
-    }
-    return Array.from(map.entries());
-  }, [posts]);
 
   // Debounced search tracking for GTM & GA4
   useEffect(() => {
@@ -516,61 +502,8 @@ export const KhaiThiClient: React.FC = () => {
               </Link>
             )}
           </div>
-        ) : !selectedCategoryObj && groupedPosts.length > 1 ? (
-          /* Sectioned by Category View when viewing ALL categories */
-          <div className="space-y-8">
-            {groupedPosts.map(([categoryTitle, items]) => (
-              <div key={categoryTitle} className="space-y-3.5">
-                <div className="flex items-center justify-between border-b border-amber-900/10 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-800 shadow-2xs">
-                      <FolderTree className="h-4 w-4" />
-                    </div>
-                    <h3 className="text-sm sm:text-base font-bold text-neutral-900">
-                      {categoryTitle}
-                    </h3>
-                    <span
-                      className={`inline-block rounded-md border px-2 py-0.5 text-xs font-semibold ${getCategoryBadgeStyle(
-                        categoryTitle
-                      )}`}
-                    >
-                      {items.length} bài
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const matchCat = childCategories.find(
-                        (c) =>
-                          c.name === categoryTitle ||
-                          c.name.toLowerCase() === categoryTitle.toLowerCase()
-                      );
-                      if (matchCat) {
-                        handleSelectCategory(matchCat.slug || matchCat.id);
-                      }
-                    }}
-                    className="text-xs font-semibold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer flex items-center gap-0.5"
-                  >
-                    <span>Chỉ xem mục này</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {items.map((post) => (
-                    <KhaiThiItem
-                      key={post.id || post.slug}
-                      post={post}
-                      searchQuery={debouncedSearch}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
         ) : (
-          /* Filtered by single category or search result */
+          /* Flat posts list */
           <div className="space-y-4">
             {selectedCategoryName && (
               <div className="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 rounded-xl px-4 py-2.5">
