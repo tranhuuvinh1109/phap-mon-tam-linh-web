@@ -11,7 +11,7 @@ import {
   Loader2,
   Tag,
 } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
 import { CategoryItemType } from "@/api/category";
 import { uploadFile } from "@/api/file";
@@ -26,6 +26,12 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { CreatePostFormValues } from "../../types/post-form.type";
 import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../../utils/content-type";
+import {
+  extractBlobUrls,
+  mergePendingImageMaps,
+  uploadAndReplaceBlobImages,
+  type UploadedEditorBlobAttachment,
+} from "../../utils/editor-blob-images";
 import { syncOriginInContent } from "../../utils/origin-content";
 import { AudioUpload } from "./audio-upload";
 
@@ -83,6 +89,15 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
   const [pendingEditorImagesMap, setPendingEditorImagesMap] = useState<
     Map<string, File>
   >(new Map());
+
+  const handlePendingEditorImagesChange = useCallback(
+    (incomingMap: Map<string, File>) => {
+      setPendingEditorImagesMap((prev) =>
+        mergePendingImageMaps(prev, incomingMap)
+      );
+    },
+    []
+  );
 
   const isNiemKinhPost = isPostStepType(
     formValues.categoryId,
@@ -299,63 +314,44 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
         audioDuration = await getAudioDuration(formValues.audioFile);
       }
 
-      // 4. Scan content for active blob: URLs and upload images to R2 in parallel
-      const blobRegex = /blob:[^\s"'>)]+/g;
-      const activeBlobUrls = Array.from(
-        new Set(
-          formValues.content ? formValues.content.match(blobRegex) || [] : []
-        )
-      );
-
-      const uploadedImageAttachments: Array<{
-        fileUrl: string;
-        fileName: string;
-        fileSize: number;
-        mimeType: string;
-        blobUrl: string;
-      }> = [];
+      // 4. Scan content (HTML or JSON step content) for active blob: URLs and upload images to R2 in parallel
+      let finalContent = formValues.content;
+      const activeBlobUrls = extractBlobUrls(finalContent);
+      let uploadedImageAttachments: UploadedEditorBlobAttachment[] = [];
 
       if (activeBlobUrls.length > 0) {
-        const toastId = toast.loading(
-          `Đang tải ${activeBlobUrls.length} hình ảnh lên máy chủ...`
+        const hasResolvableBlobs = activeBlobUrls.some((url) =>
+          pendingEditorImagesMap.has(url)
         );
+        const toastId = hasResolvableBlobs
+          ? toast.loading(
+              `Đang tải ${activeBlobUrls.length} hình ảnh lên R2...`
+            )
+          : undefined;
         try {
-          const uploadPromises = activeBlobUrls.map(async (blobUrl) => {
-            const file = pendingEditorImagesMap.get(blobUrl);
-            if (!file) return null;
-            const res = await uploadFile(file, undefined, "image");
-            return {
-              blobUrl,
-              fileUrl: res.url,
-              fileName: file.name,
-              fileSize: file.size,
-              mimeType: file.type || "image/jpeg",
-            };
+          const uploadResult = await uploadAndReplaceBlobImages({
+            content: finalContent,
+            pendingImagesMap: pendingEditorImagesMap,
+            uploadImage: (file) => uploadFile(file, undefined, "image"),
           });
+          finalContent = uploadResult.content;
+          uploadedImageAttachments = uploadResult.uploadedAttachments;
 
-          const results = await Promise.all(uploadPromises);
-          results.forEach((item) => {
-            if (item) {
-              uploadedImageAttachments.push(item);
-            }
-          });
-          toast.success("Tải hình ảnh thành công", { id: toastId });
+          if (toastId) {
+            toast.success("Tải hình ảnh thành công", { id: toastId });
+          }
         } catch (err: unknown) {
           const msg =
             (err as Error)?.message ||
             "Không thể tải lên một số hình ảnh. Vui lòng thử lại.";
-          toast.error(msg, { id: toastId });
+          if (toastId) {
+            toast.error(msg, { id: toastId });
+          } else {
+            toast.error(msg);
+          }
           setIsSubmitting(false);
           return;
         }
-      }
-
-      // Convert local blob URLs in content to permanent R2 URLs
-      let finalContent = formValues.content;
-      if (finalContent && uploadedImageAttachments.length > 0) {
-        uploadedImageAttachments.forEach(({ blobUrl, fileUrl }) => {
-          finalContent = finalContent.split(blobUrl).join(fileUrl);
-        });
       }
 
       // If origin is entered for Khai Thi post, synchronize formatted origin tag at the start of content
@@ -747,6 +743,7 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
                 setValidationSuccess(null);
                 setSubmitError(null);
               }}
+              onPendingImagesChange={handlePendingEditorImagesChange}
             />
           ) : (
             <RichTextEditor
@@ -757,7 +754,7 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
                 setValidationSuccess(null);
                 setSubmitError(null);
               }}
-              onPendingImagesChange={setPendingEditorImagesMap}
+              onPendingImagesChange={handlePendingEditorImagesChange}
             />
           )}
         </div>

@@ -10,7 +10,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui";
 import { NiemKinhAccordion } from "@/components/post";
@@ -27,12 +27,14 @@ import {
   updateStepImageButtonHtml,
 } from "../../types/niem-kinh.type";
 import { isNiemKinh } from "../../utils/content-type";
+import { mergePendingImageMaps } from "../../utils/editor-blob-images";
 import { RichTextEditor, type StepImageButtonEmbedData } from "./rich-text-editor";
 import { StepImageButtonModal } from "./step-image-button-modal";
 
 interface NiemKinhStepEditorProps {
   value: string;
   onChange: (value: string) => void;
+  onPendingImagesChange?: (imagesMap: Map<string, File>) => void;
   error?: string | null;
   categorySlug?: string;
   categoryName?: string;
@@ -41,6 +43,7 @@ interface NiemKinhStepEditorProps {
 export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
   value,
   onChange,
+  onPendingImagesChange,
   error,
   categorySlug,
   categoryName,
@@ -69,6 +72,22 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
   const subtitleRef = useRef<string>(subtitle);
   subtitleRef.current = subtitle;
   const suppressNextContentChangeRef = useRef(false);
+  const pendingImagesMapRef = useRef<Map<string, File>>(new Map());
+  const onPendingImagesChangeRef = useRef(onPendingImagesChange);
+  onPendingImagesChangeRef.current = onPendingImagesChange;
+
+  // Aggregate pending blob images across all steps so collapsing steps or switching tabs never loses files
+  const handleStepPendingImagesChange = useCallback(
+    (stepImagesMap: Map<string, File>) => {
+      const merged = mergePendingImageMaps(
+        pendingImagesMapRef.current,
+        stepImagesMap
+      );
+      pendingImagesMapRef.current = merged;
+      onPendingImagesChangeRef.current?.(new Map(merged));
+    },
+    []
+  );
 
   const [imageButtonModalState, setImageButtonModalState] = useState<{
     isOpen: boolean;
@@ -556,6 +575,7 @@ export const NiemKinhStepEditor: React.FC<NiemKinhStepEditorProps> = ({
                         <RichTextEditor
                           value={step.content}
                           onChange={(content) => handleUpdateStepContent(step.id, content)}
+                          onPendingImagesChange={handleStepPendingImagesChange}
                           placeholder={`Nhập kinh văn, số biến niệm, chỉ dẫn cho ${step.title}...`}
                           hideHeader={true}
                           minHeight="140px"

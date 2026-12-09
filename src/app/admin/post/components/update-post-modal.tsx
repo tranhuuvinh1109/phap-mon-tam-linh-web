@@ -22,7 +22,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import { useGetCategories, useGetCategoryTree, type CategoryItemType } from "@/api/category";
@@ -44,6 +44,12 @@ import {
   KHAI_THI_DEFAULT_THUMBNAIL,
 } from "@/constants";
 import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../utils/content-type";
+import {
+  extractBlobUrls,
+  mergePendingImageMaps,
+  uploadAndReplaceBlobImages,
+  type UploadedEditorBlobAttachment,
+} from "../utils/editor-blob-images";
 import { syncOriginInContent } from "../utils/origin-content";
 import { ConfirmModal } from "./confirm-modal";
 
@@ -124,6 +130,16 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   const [pendingEditorImagesMap, setPendingEditorImagesMap] = useState<
     Map<string, File>
   >(new Map());
+  const [isUploadingEditorImages, setIsUploadingEditorImages] = useState(false);
+
+  const handlePendingEditorImagesChange = useCallback(
+    (incomingMap: Map<string, File>) => {
+      setPendingEditorImagesMap((prev) =>
+        mergePendingImageMaps(prev, incomingMap)
+      );
+    },
+    []
+  );
   const [audioUrl, setAudioUrl] = useState(post?.audio?.audioUrl || "");
 
   // Attachment state
@@ -254,6 +270,8 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       setType(post.type || ContentType.NORMAL);
       setThumbnailUrl(post.thumbnailUrl || "");
       setContent(initialContentStr);
+      setPendingEditorImagesMap(new Map());
+      setIsUploadingEditorImages(false);
       setAudioUrl(post.audio?.audioUrl || "");
       setAttachmentUrl(post.attachment?.fileUrl || "");
       setAttachmentName(post.attachment?.fileName || "");
@@ -631,50 +649,47 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       setIsUploadingPdf(false);
     }
 
-    // Upload pending editor images to R2 in parallel
-    const blobRegex = /blob:[^\s"'>)]+/g;
-    const activeBlobUrls = Array.from(
-      new Set(content ? content.match(blobRegex) || [] : [])
-    );
-
-    const uploadedImageAttachments: Array<{
-      fileUrl: string;
-      fileName: string;
-      fileSize: number;
-      mimeType: string;
-      blobUrl: string;
-    }> = [];
+    // Upload pending editor images (HTML or JSON step content) to R2 in parallel
+    let finalContent = content;
+    const activeBlobUrls = extractBlobUrls(finalContent);
+    let uploadedImageAttachments: UploadedEditorBlobAttachment[] = [];
 
     if (activeBlobUrls.length > 0) {
-      try {
-        const uploadPromises = activeBlobUrls.map(async (blobUrl) => {
-          const file = pendingEditorImagesMap.get(blobUrl);
-          if (!file) return null;
-          const res = await uploadFile(file, undefined, "image");
-          return {
-            blobUrl,
-            fileUrl: res.url,
-            fileName: file.name,
-            fileSize: file.size,
-            mimeType: file.type || "image/jpeg",
-          };
-        });
-
-        const results = await Promise.all(uploadPromises);
-        results.forEach((item) => {
-          if (item) uploadedImageAttachments.push(item);
-        });
-      } catch {
-        toast.error("Không thể tải lên một số hình ảnh. Vui lòng thử lại.");
-        return;
+      const hasResolvableBlobs = activeBlobUrls.some((url) =>
+        pendingEditorImagesMap.has(url)
+      );
+      const toastId = hasResolvableBlobs
+        ? toast.loading(
+            `Đang tải ${activeBlobUrls.length} hình ảnh lên R2...`
+          )
+        : undefined;
+      if (hasResolvableBlobs) {
+        setIsUploadingEditorImages(true);
       }
-    }
+      try {
+        const uploadResult = await uploadAndReplaceBlobImages({
+          content: finalContent,
+          pendingImagesMap: pendingEditorImagesMap,
+          uploadImage: (file) => uploadFile(file, undefined, "image"),
+        });
+        finalContent = uploadResult.content;
+        uploadedImageAttachments = uploadResult.uploadedAttachments;
 
-    let finalContent = content;
-    if (finalContent && uploadedImageAttachments.length > 0) {
-      uploadedImageAttachments.forEach(({ blobUrl, fileUrl }) => {
-        finalContent = finalContent.split(blobUrl).join(fileUrl);
-      });
+        if (toastId) {
+          toast.success("Tải hình ảnh thành công", { id: toastId });
+        }
+      } catch {
+        if (toastId) {
+          toast.error("Không thể tải lên một số hình ảnh. Vui lòng thử lại.", {
+            id: toastId,
+          });
+        } else {
+          toast.error("Không thể tải lên một số hình ảnh. Vui lòng thử lại.");
+        }
+        return;
+      } finally {
+        setIsUploadingEditorImages(false);
+      }
     }
 
     // If origin is allowed (for non-step posts), synchronize the leading origin line in content
@@ -1348,7 +1363,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                           placeholder="Nhập nội dung bài viết..."
                           minHeight="280px"
                           hideHeader={true}
-                          onPendingImagesChange={setPendingEditorImagesMap}
+                          onPendingImagesChange={handlePendingEditorImagesChange}
                         />
                       </div>
                     </div>
@@ -1383,6 +1398,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       categorySlug={selectedCategory?.slug || post?.category?.slug}
                       categoryName={selectedCategory?.name || post?.category?.name}
                       onChange={(newContent) => setContent(newContent)}
+                      onPendingImagesChange={handlePendingEditorImagesChange}
                     />
                   </div>
                 </div>
@@ -1447,14 +1463,22 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={updatePostMutation.isPending || !isDirty}
+                      disabled={
+                        updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingPdf ||
+                        !isDirty
+                      }
                       onClick={() => handleSubmit(undefined, false)}
                       className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-amber-300 bg-white text-amber-900 hover:bg-amber-50 shadow-2xs disabled:opacity-50"
                     >
-                      {updatePostMutation.isPending && !isSubmittingWithApprove ? (
+                      {(updatePostMutation.isPending || isUploadingEditorImages) &&
+                      !isSubmittingWithApprove ? (
                         <div className="flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>Đang lưu...</span>
+                          <span>
+                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                          </span>
                         </div>
                       ) : (
                         <span>Lưu thay đổi</span>
@@ -1465,14 +1489,21 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                     <Button
                       type="button"
                       variant="golden"
-                      disabled={updatePostMutation.isPending}
+                      disabled={
+                        updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingPdf
+                      }
                       onClick={() => handleSubmit(undefined, true)}
                       className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5"
                     >
-                      {updatePostMutation.isPending && isSubmittingWithApprove ? (
+                      {(updatePostMutation.isPending || isUploadingEditorImages) &&
+                      isSubmittingWithApprove ? (
                         <div className="flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>Đang duyệt...</span>
+                          <span>
+                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang duyệt..."}
+                          </span>
                         </div>
                       ) : (
                         <>
@@ -1488,13 +1519,20 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                   <Button
                     type="submit"
                     variant="golden"
-                    disabled={updatePostMutation.isPending || !isDirty}
+                    disabled={
+                      updatePostMutation.isPending ||
+                      isUploadingEditorImages ||
+                      isUploadingPdf ||
+                      !isDirty
+                    }
                     className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs disabled:opacity-50"
                   >
-                    {updatePostMutation.isPending ? (
+                    {updatePostMutation.isPending || isUploadingEditorImages ? (
                       <div className="flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Đang lưu...</span>
+                        <span>
+                          {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                        </span>
                       </div>
                     ) : (
                       <span>Lưu thay đổi</span>

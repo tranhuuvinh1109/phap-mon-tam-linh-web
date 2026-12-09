@@ -206,6 +206,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const [activeTab, setActiveTab] = useState<"edit" | "preview">("edit");
   const quillRef = useRef<any>(null);
   const pendingImagesMapRef = useRef<Map<string, File>>(new Map());
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const onPendingImagesChangeRef = useRef(onPendingImagesChange);
+  onPendingImagesChangeRef.current = onPendingImagesChange;
   const onRequestAddStepImageButtonRef = useRef(onRequestAddStepImageButton);
   onRequestAddStepImageButtonRef.current = onRequestAddStepImageButton;
   const onEditStepImageButtonRef = useRef(onEditStepImageButton);
@@ -257,12 +261,12 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       if (addedCount > 0) {
         editor.setSelection(insertIndex);
         if (editor.root?.innerHTML) {
-          onChange(editor.root.innerHTML);
+          onChangeRef.current(editor.root.innerHTML);
         }
-        onPendingImagesChange?.(new Map(pendingImagesMapRef.current));
+        onPendingImagesChangeRef.current?.(new Map(pendingImagesMapRef.current));
       }
     };
-  }, [onChange, onPendingImagesChange]);
+  }, []);
 
   const stepImageButtonHandler = useCallback(() => {
     const requestAdd = onRequestAddStepImageButtonRef.current;
