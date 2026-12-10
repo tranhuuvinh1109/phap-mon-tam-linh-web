@@ -6,6 +6,7 @@ import { CalendarDayItem } from '@/api/important-date/important-date.type';
 import { PostContentRenderer } from '@/components/post/post-content-renderer';
 import { parseImportantDateDescription } from '@/lib/utils';
 import { VIETNAMESE_WEEKDAYS } from '@/lib/vietnamese-lunar';
+import { MidnightIncenseBadge } from './midnight-incense-badge';
 
 export interface ImportantDateDetailModalProps {
   selectedDay: CalendarDayItem | null;
@@ -94,6 +95,13 @@ export const ImportantDateDetailModal: React.FC<ImportantDateDetailModalProps> =
                     </span>
                   )}
                 </div>
+
+                {/* Midnight Incense Status */}
+                <MidnightIncenseBadge
+                  allowMidnightIncense={evt.allowMidnightIncense}
+                  variant="modal"
+                  className="mt-3"
+                />
 
                 {/* Practice Count Badges (optional fields) */}
                 {(parsedDesc.maxRepentancePrayers || parsedDesc.maxLittleHouses) && (

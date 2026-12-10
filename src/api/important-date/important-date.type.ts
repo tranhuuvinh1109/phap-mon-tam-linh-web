@@ -31,6 +31,7 @@ export interface ImportantDateItemType {
   badgeColor?: string | null;
   priority: number;
   status: EventStatus;
+  allowMidnightIncense?: boolean | null;
   createdById?: string | null;
   updatedById?: string | null;
   deletedAt?: string | null;
@@ -101,6 +102,7 @@ export interface CreateImportantDatePayload {
   badgeColor?: string;
   priority?: number;
   status?: EventStatus;
+  allowMidnightIncense?: boolean | null;
 }
 
 export type UpdateImportantDatePayload = Partial<CreateImportantDatePayload>;

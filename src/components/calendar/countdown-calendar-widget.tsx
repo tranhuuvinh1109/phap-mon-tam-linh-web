@@ -18,6 +18,10 @@ import {
   formatLunarDate,
 } from '@/lib/vietnamese-lunar';
 import { cn, parseImportantDateDescription } from '@/lib/utils';
+import {
+  MidnightIncenseBadge,
+  formatMidnightIncenseText,
+} from './midnight-incense-badge';
 
 const STORAGE_KEY = 'countdown_calendar_widget_collapsed';
 
@@ -128,8 +132,15 @@ export const CountdownCalendarWidget: React.FC<CountdownCalendarWidgetProps> = (
 
     let maxRepentancePrayers = '';
     let maxLittleHouses = '';
+    let allowMidnightIncense: boolean | null = null;
 
     for (const evt of events) {
+      if (
+        allowMidnightIncense === null &&
+        typeof evt?.allowMidnightIncense === 'boolean'
+      ) {
+        allowMidnightIncense = evt.allowMidnightIncense;
+      }
       if (evt?.description) {
         const parsed = parseImportantDateDescription(evt.description);
         if (!maxRepentancePrayers && parsed.maxRepentancePrayers) {
@@ -141,8 +152,10 @@ export const CountdownCalendarWidget: React.FC<CountdownCalendarWidgetProps> = (
       }
     }
 
-    if (!maxRepentancePrayers && !maxLittleHouses) return null;
-    return { maxRepentancePrayers, maxLittleHouses };
+    if (!maxRepentancePrayers && !maxLittleHouses && allowMidnightIncense === null) {
+      return null;
+    }
+    return { maxRepentancePrayers, maxLittleHouses, allowMidnightIncense };
   }, [upcomingData]);
 
   // Notification-style Calendar icon with red badge when collapsed
@@ -161,6 +174,9 @@ export const CountdownCalendarWidget: React.FC<CountdownCalendarWidgetProps> = (
               : ''
             }${practiceInfo?.maxLittleHouses
               ? ` • NNN: ${formatPracticeText(practiceInfo.maxLittleHouses)}`
+              : ''
+            }${typeof practiceInfo?.allowMidnightIncense === 'boolean'
+              ? ` • ${formatMidnightIncenseText(practiceInfo.allowMidnightIncense)}`
               : ''
             } - Bấm để mở tờ lịch`
             : 'Bấm để mở lịch đếm ngược'
@@ -306,10 +322,18 @@ export const CountdownCalendarWidget: React.FC<CountdownCalendarWidgetProps> = (
               </div>
             </div>
 
-            {/* Bottom Row: Practice Guidance Limits (LPĐSHV & NNN) */}
-            {practiceInfo && (practiceInfo.maxRepentancePrayers || practiceInfo.maxLittleHouses) && (
-              <div className="mt-2 pt-1.5 border-t border-amber-300/70 space-y-0.5 text-left">
-                {practiceInfo.maxRepentancePrayers && (
+            {/* Bottom Row: Practice Guidance Limits (LPĐSHV, NNN & Midnight Incense) */}
+            {practiceInfo &&
+              (practiceInfo.maxRepentancePrayers ||
+                practiceInfo.maxLittleHouses ||
+                typeof practiceInfo.allowMidnightIncense === 'boolean') && (
+                <div className="mt-2 pt-1.5 border-t border-amber-300/70 space-y-1 text-left">
+                  <MidnightIncenseBadge
+                    allowMidnightIncense={practiceInfo.allowMidnightIncense}
+                    variant="widget"
+                  />
+
+                  {practiceInfo.maxRepentancePrayers && (
                   <div className="flex items-baseline gap-1.5 text-[9.5px] lg:text-[10px] leading-tight">
                     <BookOpen className="h-2.5 w-2.5 shrink-0 text-amber-700 self-center" />
                     <span className="font-semibold text-amber-900/90 shrink-0">

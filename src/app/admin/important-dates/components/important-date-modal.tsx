@@ -2,8 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   Calendar as CalendarIcon,
   Check,
+  Flame,
   Loader2,
   Lock,
   Moon,
@@ -138,6 +140,9 @@ export const ImportantDateModal: React.FC<ImportantDateModalProps> = ({
   const [status, setStatus] = useState<EventStatus>(
     eventToEdit?.status || 'PUBLISHED',
   );
+  const [allowMidnightIncense, setAllowMidnightIncense] = useState<boolean | null>(
+    eventToEdit?.allowMidnightIncense ?? null,
+  );
 
   // Solar Date fields
   const [solarYear, setSolarYear] = useState(initialDates.solarYear);
@@ -169,6 +174,7 @@ export const ImportantDateModal: React.FC<ImportantDateModalProps> = ({
       setIsAnnually(eventToEdit.recurrence === 'ANNUALLY');
       setBadgeColor(eventToEdit.badgeColor || '#D97706');
       setStatus(eventToEdit.status);
+      setAllowMidnightIncense(eventToEdit.allowMidnightIncense ?? null);
 
       if (eventToEdit.solarDay && eventToEdit.solarMonth && eventToEdit.solarYear) {
         setSolarDay(eventToEdit.solarDay);
@@ -192,6 +198,7 @@ export const ImportantDateModal: React.FC<ImportantDateModalProps> = ({
       setIsAnnually(true);
       setBadgeColor('#D97706');
       setStatus('PUBLISHED');
+      setAllowMidnightIncense(null);
 
       if (initialDate) {
         setSolarYear(initialDate.year);
@@ -319,6 +326,7 @@ export const ImportantDateModal: React.FC<ImportantDateModalProps> = ({
       recurrence: isAnnually ? 'ANNUALLY' : 'NONE',
       badgeColor,
       status,
+      allowMidnightIncense,
       ...(calendarType === 'GREGORIAN'
         ? {
             solarDay: Number(solarDay),
@@ -606,6 +614,59 @@ export const ImportantDateModal: React.FC<ImportantDateModalProps> = ({
 
           {/* Optional Practice Limits (stacked vertically) */}
           <div className="space-y-4">
+            {/* Thắp đầu hương lúc 0 giờ */}
+            <div className="rounded-2xl border border-[#EDE5D8] bg-[#FAF8F5] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider">
+                  Thắp đầu hương lúc 0 giờ{' '}
+                  <span className="font-normal normal-case text-neutral-400">
+                    (Tùy chọn)
+                  </span>
+                </label>
+                {allowMidnightIncense !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setAllowMidnightIncense(null)}
+                    className="cursor-pointer text-[11px] font-semibold text-neutral-500 underline-offset-2 transition hover:text-neutral-800 hover:underline"
+                  >
+                    Bỏ chọn
+                  </button>
+                )}
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAllowMidnightIncense((prev) => (prev === true ? null : true))
+                  }
+                  className={cn(
+                    'cursor-pointer flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs font-bold transition-all',
+                    allowMidnightIncense === true
+                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                      : 'border-[#DCD3C5] bg-white text-neutral-700 hover:bg-emerald-50/60',
+                  )}
+                >
+                  <Flame className="h-4 w-4" />
+                  <span>Được phép</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAllowMidnightIncense((prev) => (prev === false ? null : false))
+                  }
+                  className={cn(
+                    'cursor-pointer flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs font-bold transition-all',
+                    allowMidnightIncense === false
+                      ? 'border-red-600 bg-red-600 text-white shadow-xs'
+                      : 'border-[#DCD3C5] bg-white text-neutral-700 hover:bg-red-50/60',
+                  )}
+                >
+                  <Ban className="h-4 w-4" />
+                  <span>Không được phép</span>
+                </button>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider">
                 Số biến Lễ Phật Đại Sám Hối Văn được niệm tối đa
