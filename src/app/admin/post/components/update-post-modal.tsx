@@ -377,7 +377,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
         categoryId,
         selectedCategory?.slug || post?.category?.slug,
         selectedCategory?.name || post?.category?.name,
-        selectedCategory?.parentId || post?.category?.parentId
+        selectedCategory?.parentId || post?.category?.parentId || post?.category?.parent?.id
       )
     );
   }, [categoryId, selectedCategory, post]);
@@ -388,7 +388,8 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       isKhaiThi(
         categoryId,
         selectedCategory?.slug || post?.category?.slug,
-        selectedCategory?.name || post?.category?.name
+        selectedCategory?.name || post?.category?.name,
+        selectedCategory?.parentId || post?.category?.parentId || post?.category?.parent?.id
       )
     );
   }, [categoryId, selectedCategory, post]);

@@ -18,7 +18,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSearchPosts } from "@/api/post";
 import type { PostItemType } from "@/api/post/post.type";
 import { parseNiemKinhContent } from "@/app/admin/post/types";
-import { isPostStepType } from "@/app/admin/post/utils/content-type";
+import {
+  isBachThoaiPhatPhapCategory,
+  isKhaiThiCategory,
+  isPostStepType,
+} from "@/app/admin/post/utils/content-type";
 import { MainLayout } from "@/components/layout";
 import {
   BACH_THOAI_PHAT_PHAP_SLUG,
@@ -144,10 +148,10 @@ export function SearchClient() {
     let basePath = "";
     const catSlug = post.category?.slug?.toLowerCase() || "";
     const postSlugOrId = post.slug || post.id || "";
-    if (catSlug.includes("bach-thoai") || catSlug.includes("bạch-thoại")) {
-      basePath = `/bach-thoai-phat-phap/${encodeURIComponent(postSlugOrId)}`;
-    } else if (catSlug.includes("khai-thi") || catSlug.includes("khai-thị")) {
+    if (isKhaiThiCategory(post)) {
       basePath = `/khai-thi/${encodeURIComponent(postSlugOrId)}`;
+    } else if (isBachThoaiPhatPhapCategory(post)) {
+      basePath = `/bach-thoai-phat-phap/${encodeURIComponent(postSlugOrId)}`;
     } else if (catSlug.includes("ngoi-nha-nho") || catSlug.includes("ngôi-nhà-nhỏ")) {
       basePath = `/ngoi-nha-nho/${encodeURIComponent(postSlugOrId)}`;
     } else if (catSlug.includes("niem-kinh") || catSlug.includes("niệm-kinh")) {

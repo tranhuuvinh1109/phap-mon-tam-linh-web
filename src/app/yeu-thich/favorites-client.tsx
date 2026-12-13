@@ -304,7 +304,9 @@ export const FavoritesClient: React.FC = () => {
                         <img
                           src={
                             item.thumbnailUrl ||
-                            (item.categoryName?.toLowerCase().includes("bạch thoại")
+                            (isAudio &&
+                            item.categoryName?.toLowerCase().includes("bạch thoại") &&
+                            !item.categoryName?.toLowerCase().includes("khai thị")
                               ? "/images/bach-thoai-phat-phap.png"
                               : "/images/lotus-thumb.jpg")
                           }
@@ -312,7 +314,9 @@ export const FavoritesClient: React.FC = () => {
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src =
-                              item.categoryName?.toLowerCase().includes("bạch thoại")
+                              isAudio &&
+                              item.categoryName?.toLowerCase().includes("bạch thoại") &&
+                              !item.categoryName?.toLowerCase().includes("khai thị")
                                 ? "/images/bach-thoai-phat-phap.png"
                                 : "/images/lotus-thumb.jpg";
                           }}

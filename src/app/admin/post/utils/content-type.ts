@@ -47,20 +47,33 @@ export function getContentTypeByCategory(
 
 export function isBachThoaiPhatPhapCategory(data?: PostItemType | null): boolean {
   if (!data?.category) return false;
-  return (
+  const parentId = data.category.parentId || data.category.parent?.id;
+  const parentSlug = data.category.parent?.slug;
+  const parentName = data.category.parent?.name;
+
+  if (
     data.category.id === BACH_THOAI_PHAT_PHAP_ID ||
-    data.category.parentId === BACH_THOAI_PHAT_PHAP_ID ||
+    parentId === BACH_THOAI_PHAT_PHAP_ID ||
     data.category.slug === BACH_THOAI_PHAT_PHAP_SLUG ||
-    Boolean(
-      data.category.parent?.slug &&
-        data.category.parent.slug === BACH_THOAI_PHAT_PHAP_SLUG
-    ) ||
-    isBachThoaiPhatPhap(
-      data.category.id,
-      data.category.slug,
-      data.category.name,
-      data.category.parentId || data.category.parent?.id
-    )
+    parentSlug === BACH_THOAI_PHAT_PHAP_SLUG
+  ) {
+    return true;
+  }
+
+  // Exclude child categories belonging to another root category (e.g. Khai thị)
+  if (
+    parentId ||
+    (parentSlug && (parentSlug === KHAI_THI_SLUG || parentSlug.includes("khai-thi"))) ||
+    (parentName && parentName.toLowerCase().includes("khai thị"))
+  ) {
+    return false;
+  }
+
+  return isBachThoaiPhatPhap(
+    data.category.id,
+    data.category.slug,
+    data.category.name,
+    parentId
   );
 }
 
@@ -109,8 +122,19 @@ export function isBachThoaiPhatPhap(
   name?: string,
   parentId?: string | null
 ): boolean {
+  // 1. Direct UUID match for root "Bạch thoại Phật pháp" or its direct children
   if (categoryId && categoryId === BACH_THOAI_PHAT_PHAP_ID) return true;
   if (parentId && parentId === BACH_THOAI_PHAT_PHAP_ID) return true;
+
+  // 2. If parentId is known and belongs to another root category (e.g. Khai thị), it is NOT Bạch thoại Phật pháp
+  if (parentId && parentId !== BACH_THOAI_PHAT_PHAP_ID) return false;
+
+  // 3. Exclude categories explicitly belonging to Khai thị (e.g. "Bạch thoại Phật pháp (Khai thị, Trích đoạn)")
+  if (categoryId && categoryId === KHAI_THI_ID) return false;
+  if (slug && (slug === KHAI_THI_SLUG || slug.includes("khai-thi"))) return false;
+  if (name && name.toLowerCase().includes("khai thị")) return false;
+
+  // 4. Exact root slug match or fallback name match when parentId is unknown
   if (slug && slug === BACH_THOAI_PHAT_PHAP_SLUG) return true;
   if (name) {
     const lower = name.toLowerCase();

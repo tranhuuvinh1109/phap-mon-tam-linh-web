@@ -51,7 +51,7 @@ export const PostTableItem: React.FC<PostTableItemProps> = ({
       post.categoryId || post.category?.id,
       post.category?.slug,
       post.category?.name,
-      post.category?.parentId
+      post.category?.parentId || post.category?.parent?.id
     );
 
   const isKhaiThiPost = Boolean(

@@ -3,7 +3,11 @@
 import React, { useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { DEFAULT_GENERIC_STEP_DATA, parseNiemKinhContent } from "@/app/admin/post/types";
-import { isKhaiThi, isPostStepType } from "@/app/admin/post/utils/content-type";
+import {
+  isKhaiThi,
+  isKhaiThiCategory,
+  isPostStepType,
+} from "@/app/admin/post/utils/content-type";
 import { KHAI_THI_ID, KHAI_THI_SLUG } from "@/constants";
 import type { PostCategoryType, PostItemType } from "@/api/post/post.type";
 import { highlightInHtml } from "@/lib/highlight";
@@ -37,11 +41,9 @@ export const PostContentRenderer: React.FC<PostContentRendererProps> = ({
     // 1. Explicit boolean prop takes highest precedence
     if (typeof isKhaiThiProp === "boolean") return isKhaiThiProp;
 
-    // 2. Check post object
+    // 2. Check post object (including parent category)
     if (post) {
-      if (
-        isKhaiThi(post.categoryId || post.category?.id, post.category?.slug, post.category?.name)
-      ) {
+      if (isKhaiThiCategory(post)) {
         return true;
       }
       if (post.slug && (post.slug === KHAI_THI_SLUG || post.slug.includes("khai-thi"))) {

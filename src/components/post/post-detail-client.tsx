@@ -25,7 +25,11 @@ import React, { useMemo, useState } from "react";
 import { useGetPostBySlug } from "@/api/post";
 import type { PostItemType } from "@/api/post/post.type";
 import { parseNiemKinhContent } from "@/app/admin/post/types";
-import { isBachThoaiPhatPhapCategory, isKhaiThi, isPostStepType } from "@/app/admin/post/utils/content-type";
+import {
+  isBachThoaiPhatPhapCategory,
+  isKhaiThiCategory,
+  isPostStepType,
+} from "@/app/admin/post/utils/content-type";
 import { MainLayout } from "@/components/layout";
 import {
   BachThoaiAudioPlayer,
@@ -73,17 +77,19 @@ export const PostDetailClient: React.FC = () => {
   // Check if post belongs to Bạch thoại Phật pháp
   const isBachThoai = displayPost ? isBachThoaiPhatPhapCategory(displayPost) : false;
 
-  // Check if post belongs to Khai thị
+  // Render embedded BachThoaiAudioPlayer only when the post belongs to Bạch thoại AND is an AUDIO post (or has audio)
+  const isBachThoaiAudioView = Boolean(
+    displayPost &&
+      isBachThoai &&
+      (displayPost.type === ContentType.AUDIO || Boolean(displayPost.audio?.audioUrl))
+  );
+
+  // Check if post belongs to Khai thị (including child categories via parentId/parent)
   const isKhaiThiPost = useMemo(() => {
-    if (pathname?.includes("/khai-thi")) return true;
     if (displayPost) {
-      return isKhaiThi(
-        displayPost.categoryId || displayPost.category?.id,
-        displayPost.category?.slug,
-        displayPost.category?.name
-      );
+      return isKhaiThiCategory(displayPost);
     }
-    return false;
+    return Boolean(pathname?.includes("/khai-thi"));
   }, [displayPost, pathname]);
 
   // Check if post belongs to step-by-step post type
@@ -117,9 +123,7 @@ export const PostDetailClient: React.FC = () => {
         postUrl: pathname,
         thumbnailUrl:
           displayPost.thumbnailUrl ||
-          (displayPost.category?.slug === "bach-thoai-phat-phap" || pathname.includes("/bach-thoai")
-            ? "/images/bach-thoai-phat-phap.png"
-            : "/images/lotus-thumb.jpg"),
+          (isBachThoai ? "/images/bach-thoai-phat-phap.png" : "/images/lotus-thumb.jpg"),
         audioUrl: displayPost.audio.audioUrl,
         duration: displayPost.audio.duration || undefined,
       });
@@ -128,14 +132,12 @@ export const PostDetailClient: React.FC = () => {
 
   const handleToggleFavorite = () => {
     if (!displayPost) return;
-    const isBachThoai =
-      displayPost.category?.slug === "bach-thoai-phat-phap" || pathname.includes("/bach-thoai");
     const isSaved = toggleFavorite({
       id: displayPost.id,
       title: displayPost.title,
       slug: displayPost.slug || displayPost.id,
       authorName: displayPost.author?.name || "Tác giả",
-      categoryName: displayPost.category?.name || "Bạch thoại Phật pháp",
+      categoryName: displayPost.category?.name || categoryName,
       thumbnailUrl:
         displayPost.thumbnailUrl ||
         (isBachThoai ? "/images/bach-thoai-phat-phap.png" : "/images/lotus-thumb.jpg"),
@@ -166,13 +168,22 @@ export const PostDetailClient: React.FC = () => {
     : null;
 
   const currentCategorySlug = useMemo(() => {
+    if (isKhaiThiPost) return "khai-thi";
+    if (isBachThoai) return "bach-thoai-phat-phap";
+    if (displayPost?.category?.parent?.slug) return displayPost.category.parent.slug;
     if (displayPost?.category?.slug) return displayPost.category.slug;
     if (pathname?.includes("/ngoi-nha-nho")) return "ngoi-nha-nho";
     if (pathname?.includes("/khai-thi")) return "khai-thi";
     if (pathname?.includes("/niem-kinh")) return "niem-kinh";
     if (pathname?.includes("/thap-huong-ban-tho-phat")) return "thap-huong-ban-tho-phat";
     return "bach-thoai-phat-phap";
-  }, [pathname, displayPost?.category?.slug]);
+  }, [
+    isKhaiThiPost,
+    isBachThoai,
+    pathname,
+    displayPost?.category?.parent?.slug,
+    displayPost?.category?.slug,
+  ]);
 
   const categoryName = useMemo(() => {
     if (displayPost?.category?.name) return displayPost.category.name;
@@ -288,7 +299,7 @@ export const PostDetailClient: React.FC = () => {
           )}
 
           {/* 3. CASE A: BachThoaiAudioPlayer EMBEDDED IN MAIN CONTENT */}
-          {displayPost && isBachThoai && (
+          {displayPost && isBachThoaiAudioView && (
             <div className="space-y-6">
               {/* Embedded Bach Thoai Audio Player */}
               <BachThoaiAudioPlayer post={displayPost} onBack={() => router.back()} />
@@ -322,8 +333,8 @@ export const PostDetailClient: React.FC = () => {
             </div>
           )}
 
-          {/* 4. CASE B: STANDARD ARTICLE VIEW FOR NON-BACH THOAI POSTS */}
-          {displayPost && !isBachThoai && (
+          {/* 4. CASE B: STANDARD ARTICLE VIEW FOR NON-BACH THOAI OR NORMAL POSTS */}
+          {displayPost && !isBachThoaiAudioView && (
             <article className="space-y-6 overflow-hidden rounded-3xl border border-[#EDE5D8]/90 bg-white/95 p-5 shadow-xs sm:p-8">
               {/* Category & Type Badges */}
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -474,8 +485,8 @@ export const PostDetailClient: React.FC = () => {
           )}
         </div>
 
-        {/* Right Sidebar: Listening History (Only for Bach Thoai posts) */}
-        {isBachThoai && (
+        {/* Right Sidebar: Listening History (Only for Bach Thoai audio posts) */}
+        {isBachThoaiAudioView && (
           <div className="w-full shrink-0 xl:sticky xl:top-6 xl:w-80 2xl:w-96">
             <BachThoaiHistorySidebar currentPostId={displayPost?.id} />
           </div>
