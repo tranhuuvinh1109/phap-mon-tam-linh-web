@@ -18,6 +18,7 @@ import {
   getPendingPostsCount,
   getRejectedPostsCount,
   getNiemKinhPosts,
+  getNgoiNhaNhoPosts,
   getNextAudioPost,
   getHomeBachThoaiPosts,
   getHomeKhaiThiPosts,
@@ -35,6 +36,7 @@ import {
 import {
   ApprovePostPayloadType,
   CreatePostPayloadType,
+  GetNgoiNhaNhoPostsResponse,
   GetPostsByCategoryParams,
   GetPostsResponse,
   GetPostsOrderByChapterResponse,
@@ -72,6 +74,9 @@ export const useCreatePost = (
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
       });
       options?.onSuccess?.(...args);
     },
@@ -346,6 +351,9 @@ export const useUpdatePost = (
         queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY],
       });
       queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["posts-search"],
       });
       queryClient.invalidateQueries({
@@ -500,9 +508,28 @@ export const useVerifyPost = (
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY] });
+      queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS] });
       queryClient.invalidateQueries({ queryKey: ["posts-search"] });
       options?.onSuccess?.(...args);
     },
+  });
+};
+
+export type UseGetNgoiNhaNhoPostsOptions = Omit<
+  UseQueryOptions<GetNgoiNhaNhoPostsResponse, AxiosError>,
+  "queryKey" | "queryFn"
+>;
+
+/**
+ * Query hook to fetch grouped Ngôi Nhà Nhỏ posts via GET /post/ngoi-nha-nho
+ */
+export const useGetNgoiNhaNhoPosts = (
+  options?: UseGetNgoiNhaNhoPostsOptions
+): UseQueryResult<GetNgoiNhaNhoPostsResponse, AxiosError> => {
+  return useQuery({
+    queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
+    queryFn: getNgoiNhaNhoPosts,
+    ...options,
   });
 };
 

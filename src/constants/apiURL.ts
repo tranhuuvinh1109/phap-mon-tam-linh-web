@@ -10,6 +10,7 @@ export const API_URL = {
   postsPendingCount: "/posts/pending-count",
   postsRejectedCount: "/posts/rejected-count",
   postsNiemKinh: "/posts/niem-kinh",
+  postsNgoiNhaNho: "/post/ngoi-nha-nho",
   postsHomeBachThoai: "/post/home/bach-thoai-phat-phap",
   postsHomeKhaiThi: "/post/home/khai-thi",
   postById: (id: string) => `/posts/${id}`,

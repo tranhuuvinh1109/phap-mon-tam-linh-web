@@ -15,6 +15,7 @@ export interface QueryGroupParams {
   search?: string;
   includeDeleted?: boolean;
   isSupportForBachThoaiPhatPhap?: boolean;
+  categoryId?: string;
   cursor?: string;
   page?: number;
   limit?: number;
