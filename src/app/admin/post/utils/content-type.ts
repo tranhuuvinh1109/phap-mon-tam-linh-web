@@ -245,6 +245,20 @@ export function isKhaiThi(
   return false;
 }
 
+export function isNgoiNhaNho(
+  categoryId?: string,
+  slug?: string,
+  _name?: string,
+  parentId?: string | null
+): boolean {
+  if (categoryId && categoryId.toLowerCase() === NGOI_NHA_NHO_ID) return true;
+  if (parentId && parentId.toLowerCase() === NGOI_NHA_NHO_ID) return true;
+  if (slug && (slug === NGOI_NHA_NHO_SLUG || slug.includes("ngoi-nha-nho"))) {
+    return true;
+  }
+  return false;
+}
+
 export function allowsGroupCategory(
   categoryId?: string,
   slug?: string,
@@ -253,7 +267,8 @@ export function allowsGroupCategory(
 ): boolean {
   return (
     isBachThoaiPhatPhap(categoryId, slug, name, parentId) ||
-    isKhaiThi(categoryId, slug, name, parentId)
+    isKhaiThi(categoryId, slug, name, parentId) ||
+    isNgoiNhaNho(categoryId, slug, name, parentId)
   );
 }
 

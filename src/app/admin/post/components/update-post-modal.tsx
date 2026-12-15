@@ -42,8 +42,9 @@ import {
   BACH_THOAI_PHAT_PHAP_ID,
   DEFAULT_POST_THUMBNAIL,
   KHAI_THI_DEFAULT_THUMBNAIL,
+  NGOI_NHA_NHO_ID,
 } from "@/constants";
-import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../utils/content-type";
+import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNgoiNhaNho, isNiemKinh, isPostStepType } from "../utils/content-type";
 import {
   extractBlobUrls,
   mergePendingImageMaps,
@@ -394,25 +395,46 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
     );
   }, [categoryId, selectedCategory, post]);
 
+  // Detect if current post is Ngoi Nha Nho
+  const isNgoiNhaNhoPost = useMemo(() => {
+    return Boolean(
+      isNgoiNhaNho(
+        categoryId,
+        selectedCategory?.slug || post?.category?.slug,
+        selectedCategory?.name || post?.category?.name,
+        selectedCategory?.parentId || post?.category?.parentId || post?.category?.parent?.id
+      )
+    );
+  }, [categoryId, selectedCategory, post]);
+
   // Allow editing origin for Khai Thi or any post that has existing origin data
   const shouldShowOrigin = useMemo(() => {
     return isKhaiThiPost || Boolean(post?.origin?.trim()) || Boolean(origin.trim());
   }, [isKhaiThiPost, post?.origin, origin]);
 
   const groupQueryParams = useMemo(() => {
+    if (isNgoiNhaNhoPost) {
+      return { categoryId: NGOI_NHA_NHO_ID };
+    }
     if (isBachThoai) {
       return { isSupportForBachThoaiPhatPhap: true };
     }
     return undefined;
-  }, [isBachThoai]);
+  }, [isNgoiNhaNhoPost, isBachThoai]);
 
   const { data: rawGroups = [], isLoading: isLoadingGroups } = useGetGroups(
     groupQueryParams,
     { enabled: isGroupSupported }
   );
 
-  // Filter groups: If Khai Thi, only include groups without metadata and the undefined group
+  // Filter groups by category rules
   const groups = useMemo(() => {
+    if (isNgoiNhaNhoPost) {
+      return rawGroups.filter(
+        (grp) => !grp.deletedAt && grp.metadata?.categoryId === NGOI_NHA_NHO_ID
+      );
+    }
+
     if (!isKhaiThiPost) return rawGroups;
 
     return rawGroups.filter((grp) => {
@@ -427,10 +449,18 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       // Group không có metadata
       return hasNoMetadata(grp.metadata);
     });
-  }, [rawGroups, isKhaiThiPost]);
+  }, [rawGroups, isNgoiNhaNhoPost, isKhaiThiPost]);
 
-  // Ensure selected groupId is valid within filtered groups for Khai Thi
+  // Ensure selected groupId is valid within filtered groups
   useEffect(() => {
+    if (isNgoiNhaNhoPost && !isLoadingGroups && groupId) {
+      const existsInGroups = groups.some((g) => g.id === groupId);
+      if (!existsInGroups) {
+        setGroupId("");
+      }
+      return;
+    }
+
     if (isGroupSupported && isKhaiThiPost && groups.length > 0 && groupId) {
       const existsInGroups = groups.some((g) => g.id === groupId);
       if (!existsInGroups) {
@@ -441,7 +471,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
         }
       }
     }
-  }, [isGroupSupported, isKhaiThiPost, groups, groupId]);
+  }, [isGroupSupported, isNgoiNhaNhoPost, isKhaiThiPost, isLoadingGroups, groups, groupId]);
 
   // Compute if form has been modified (isDirty)
   const isDirty = useMemo(() => {
@@ -466,6 +496,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
     slug,
     origin,
     categoryId,
+    groupId,
     type,
     thumbnailUrl,
     content,
@@ -876,7 +907,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
 
           {/* Form Content (Scrollable) */}
           <form
-            onSubmit={handleSubmit}
+            onSubmit={(e) => {
+              e.preventDefault();
+            }}
             className="flex flex-col flex-1 overflow-hidden"
           >
             <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
@@ -1174,8 +1207,8 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                     </div>
                   </div>
 
-                  {/* 3.5 Group Selection (For Khai thị & Bạch thoại Phật Pháp) */}
-                  {/* {isGroupSupported && (
+                  {/* 3.5 Group Selection (For Ngôi nhà nhỏ) */}
+                  {isNgoiNhaNhoPost && (
                     <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 transition-all">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1.5">
                         <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-neutral-800">
@@ -1183,11 +1216,11 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                           <span>Phân nhóm bài viết (Group)</span>
                         </label>
                         <span className="text-[11px] text-neutral-500">
-                          Mặc định: <code className="rounded bg-amber-100/70 px-1 py-0.5 font-mono text-amber-800">undefined</code>
+                          Tùy chọn
                         </span>
                       </div>
                       <p className="text-xs text-neutral-500 mb-2.5">
-                        Chọn nhóm chuyên đề cho bài viết thuộc chuyên mục <strong>{selectedCategory?.name || post?.category?.name || "Khai thị / Bạch thoại Phật Pháp"}</strong>.
+                        Chọn nhóm chuyên đề cho bài viết thuộc chuyên mục <strong>{selectedCategory?.name || post?.category?.name || "Ngôi nhà nhỏ"}</strong>.
                       </p>
                       <div className="relative">
                         <select
@@ -1196,13 +1229,12 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                           disabled={isLoadingGroups}
                           className="w-full appearance-none rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-neutral-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 disabled:bg-neutral-100 cursor-pointer"
                         >
-                          {groups
-                            .filter((grp) => !grp.deletedAt)
-                            .map((grp) => (
-                              <option key={grp.id} value={grp.id}>
-                                {grp.name} {grp.description && grp.description !== grp.name ? `— ${grp.description}` : ""}
-                              </option>
-                            ))}
+                          <option value="">-- Chưa phân nhóm --</option>
+                          {groups.map((grp) => (
+                            <option key={grp.id} value={grp.id}>
+                              {grp.name} {grp.description && grp.description !== grp.name ? `— ${grp.description}` : ""}
+                            </option>
+                          ))}
                         </select>
                         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400">
                           {isLoadingGroups ? (
@@ -1213,7 +1245,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                         </div>
                       </div>
                     </div>
-                  )} */}
+                  )}
 
                   {/* 4. Thumbnail URL & Upload */}
                   <div>
@@ -1445,23 +1477,54 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
 
                 {/* Next Step or Save button */}
                 {isNiemKinhPost && currentStep === 1 ? (
-                  <Button
-                    type="button"
-                    variant="golden"
-                    onClick={() => {
-                      if (validateStep1()) {
-                        setCurrentStep(2);
+                  <>
+                    <Button
+                      key="step1-save-btn"
+                      type="button"
+                      variant="outline"
+                      disabled={
+                        updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingPdf ||
+                        !isDirty
                       }
-                    }}
-                    className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5"
-                  >
-                    <span>Tiếp tục sang Bước 2</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
+                      onClick={() => handleSubmit(undefined, false)}
+                      className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-amber-300 bg-white text-amber-900 hover:bg-amber-50 shadow-2xs disabled:opacity-50"
+                    >
+                      {updatePostMutation.isPending || isUploadingEditorImages ? (
+                        <div className="flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>
+                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                          </span>
+                        </div>
+                      ) : (
+                        <span>Lưu thay đổi</span>
+                      )}
+                    </Button>
+                    <Button
+                      key="step1-next-btn"
+                      type="button"
+                      variant="golden"
+                      disabled={updatePostMutation.isPending || isUploadingEditorImages}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (validateStep1()) {
+                          setCurrentStep(2);
+                        }
+                      }}
+                      className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5"
+                    >
+                      <span>Tiếp tục sang Bước 2</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </>
                 ) : post.status === "PENDING" || post.status === "REJECTED" ? (
                   <>
                     {/* Save only (keep current status) */}
                     <Button
+                      key="pending-save-btn"
                       type="button"
                       variant="outline"
                       disabled={
@@ -1488,6 +1551,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
 
                     {/* Save & Approve */}
                     <Button
+                      key="pending-approve-btn"
                       type="button"
                       variant="golden"
                       disabled={
@@ -1518,7 +1582,8 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                   </>
                 ) : (
                   <Button
-                    type="submit"
+                    key="final-save-btn"
+                    type="button"
                     variant="golden"
                     disabled={
                       updatePostMutation.isPending ||
@@ -1526,6 +1591,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       isUploadingPdf ||
                       !isDirty
                     }
+                    onClick={() => handleSubmit(undefined, false)}
                     className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs disabled:opacity-50"
                   >
                     {updatePostMutation.isPending || isUploadingEditorImages ? (

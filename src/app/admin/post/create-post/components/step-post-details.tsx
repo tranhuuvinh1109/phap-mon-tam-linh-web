@@ -17,7 +17,7 @@ import { CategoryItemType } from "@/api/category";
 import { uploadFile } from "@/api/file";
 import { useGetGroups } from "@/api/group";
 import { useCreatePost } from "@/api/post";
-import { BACH_THOAI_DEFAULT_THUMBNAIL, KHAI_THI_DEFAULT_THUMBNAIL } from "@/constants";
+import { BACH_THOAI_DEFAULT_THUMBNAIL, KHAI_THI_DEFAULT_THUMBNAIL, NGOI_NHA_NHO_ID } from "@/constants";
 import { CreatePostPayloadType, PostItemType } from "@/api/post/post.type";
 import { Button } from "@/components/ui";
 import { ContentType } from "@/enums";
@@ -25,7 +25,7 @@ import { getAudioDuration, slugify } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { CreatePostFormValues } from "../../types/post-form.type";
-import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNiemKinh, isPostStepType } from "../../utils/content-type";
+import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNgoiNhaNho, isNiemKinh, isPostStepType } from "../../utils/content-type";
 import {
   extractBlobUrls,
   mergePendingImageMaps,
@@ -120,6 +120,13 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
     category?.parentId
   );
 
+  const isNgoiNhaNhoPost = isNgoiNhaNho(
+    formValues.categoryId,
+    category?.slug,
+    category?.name,
+    category?.parentId
+  );
+
   const isGroupSupported = allowsGroupCategory(
     formValues.categoryId,
     category?.slug,
@@ -128,19 +135,28 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
   );
 
   const groupQueryParams = useMemo(() => {
+    if (isNgoiNhaNhoPost) {
+      return { categoryId: NGOI_NHA_NHO_ID };
+    }
     if (isBachThoaiPost) {
       return { isSupportForBachThoaiPhatPhap: true };
     }
     return undefined;
-  }, [isBachThoaiPost]);
+  }, [isNgoiNhaNhoPost, isBachThoaiPost]);
 
   const { data: rawGroups = [], isLoading: isLoadingGroups } = useGetGroups(
     groupQueryParams,
     { enabled: isGroupSupported }
   );
 
-  // Filter groups: If Khai Thi, only include groups without metadata and the undefined group
+  // Filter groups by category rules
   const groups = useMemo(() => {
+    if (isNgoiNhaNhoPost) {
+      return rawGroups.filter(
+        (grp) => !grp.deletedAt && grp.metadata?.categoryId === NGOI_NHA_NHO_ID
+      );
+    }
+
     if (!isKhaiThiPost) return rawGroups;
 
     return rawGroups.filter((grp) => {
@@ -155,7 +171,7 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
       // Group không có metadata
       return hasNoMetadata(grp.metadata);
     });
-  }, [rawGroups, isKhaiThiPost]);
+  }, [rawGroups, isNgoiNhaNhoPost, isKhaiThiPost]);
 
   // TanStack Query Create Post Mutation
   const createPostMutation = useCreatePost({
@@ -600,8 +616,8 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
         }}
       />
 
-      {/* Section 1.5: Group Selection (For Khai thị & Bạch thoại Phật Pháp) */}
-      {/* {isGroupSupported && (
+      {/* Section 1.5: Group Selection (For Ngôi nhà nhỏ) */}
+      {isNgoiNhaNhoPost && (
         <div className="rounded-2xl border border-[#EDE5D8] bg-[#FDFBF7]/80 p-5 shadow-xs transition-all">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5">
             <label
@@ -614,12 +630,9 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
                 (Tùy chọn)
               </span>
             </label>
-            <span className="text-xs text-neutral-500">
-              Mặc định: <code className="rounded bg-amber-100/70 px-1.5 py-0.5 font-mono text-amber-800 text-[11px]">undefined</code>
-            </span>
           </div>
           <p className="text-xs text-neutral-500 mb-3 leading-relaxed">
-            Chọn nhóm chuyên đề cho bài viết thuộc chuyên mục <strong>{category?.name || "Khai thị / Bạch thoại Phật Pháp"}</strong>. Nếu để trống, hệ thống sẽ tự động gán vào nhóm mặc định (<code className="text-amber-800">undefined</code>).
+            Chọn nhóm chuyên đề cho bài viết thuộc chuyên mục <strong>{category?.name || "Ngôi nhà nhỏ"}</strong>.
           </p>
 
           <div className="relative">
@@ -634,13 +647,12 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
               disabled={isLoadingGroups}
               className="w-full appearance-none rounded-xl border border-neutral-200 bg-white px-4 py-2.5 pr-10 text-sm text-neutral-900 transition-colors focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:bg-neutral-100 disabled:cursor-not-allowed cursor-pointer"
             >
-              {groups
-                .filter((grp) => !grp.deletedAt)
-                .map((grp) => (
-                  <option key={grp.id} value={grp.id}>
-                    {grp.name}
-                  </option>
-                ))}
+              <option value="">-- Chưa phân nhóm --</option>
+              {groups.map((grp) => (
+                <option key={grp.id} value={grp.id}>
+                  {grp.name} {grp.description && grp.description !== grp.name ? `— ${grp.description}` : ""}
+                </option>
+              ))}
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-neutral-400">
               {isLoadingGroups ? (
@@ -651,7 +663,7 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
             </div>
           </div>
         </div>
-      )} */}
+      )}
 
       {/* Section 2: Thumbnail Image Upload */}
       <ThumbnailUpload

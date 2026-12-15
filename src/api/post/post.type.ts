@@ -238,6 +238,16 @@ export interface GetPostsResponse {
   meta?: GetPostsMetaType;
 }
 
+export interface NgoiNhaNhoGroupItem {
+  groupId: string | null;
+  groupName: string;
+  posts: PostItemType[];
+}
+
+export interface GetNgoiNhaNhoPostsResponse {
+  data: NgoiNhaNhoGroupItem[];
+}
+
 export interface ChapterSummaryItemType {
   chapter: number;
   chapterTitle?: string | null;

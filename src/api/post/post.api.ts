@@ -3,6 +3,7 @@ import { apiClient } from "@/lib/axios";
 import {
   ApprovePostPayloadType,
   CreatePostPayloadType,
+  GetNgoiNhaNhoPostsResponse,
   GetPostsByCategoryParams,
   GetPostsResponse,
   GetPostsOrderByChapterResponse,
@@ -416,5 +417,30 @@ export const verifyPost = async ({
   }
 
   return data as PostItemType;
+};
+
+/**
+ * API call to fetch grouped Ngôi Nhà Nhỏ posts via GET /post/ngoi-nha-nho
+ */
+export const getNgoiNhaNhoPosts = async (): Promise<GetNgoiNhaNhoPostsResponse> => {
+  const response = await apiClient.get<
+    GetNgoiNhaNhoPostsResponse | GetNgoiNhaNhoPostsResponse["data"]
+  >(API_URL.postsNgoiNhaNho);
+
+  const resData = response.data;
+  if (
+    resData &&
+    typeof resData === "object" &&
+    "data" in resData &&
+    Array.isArray(resData.data)
+  ) {
+    return resData as GetNgoiNhaNhoPostsResponse;
+  }
+
+  if (Array.isArray(resData)) {
+    return { data: resData };
+  }
+
+  return { data: [] };
 };
 
