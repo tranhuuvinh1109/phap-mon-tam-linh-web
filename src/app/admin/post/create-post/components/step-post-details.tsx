@@ -221,7 +221,7 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
       !formValues.audioFile &&
       !formValues.audioUrl
     ) {
-      errors.audioFile = "Vui lòng chọn tệp âm thanh định dạng .mp3 (tối đa 20 MB).";
+      errors.audioFile = "Vui lòng chọn tệp âm thanh định dạng .mp3 (tối đa 30 MB).";
     }
 
     const hasPdf = Boolean(formValues.pdfFile) || Boolean(formValues.fileUrl);

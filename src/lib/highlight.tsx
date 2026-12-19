@@ -115,13 +115,14 @@ export const HighlightedText: React.FC<HighlightedTextProps> = ({
   highlightClassName = DEFAULT_HIGHLIGHT_CLASS,
 }) => {
   if (!text) return null;
+  const normalizedText = text.normalize("NFC");
   if (!highlight || !highlight.trim()) {
-    return <span className={className}>{text}</span>;
+    return <span className={className}>{normalizedText}</span>;
   }
 
-  const ranges = findMatchRanges(text, highlight);
+  const ranges = findMatchRanges(normalizedText, highlight);
   if (ranges.length === 0) {
-    return <span className={className}>{text}</span>;
+    return <span className={className}>{normalizedText}</span>;
   }
 
   const elements: React.ReactNode[] = [];
@@ -132,23 +133,25 @@ export const HighlightedText: React.FC<HighlightedTextProps> = ({
     if (range.start > lastIndex) {
       elements.push(
         <React.Fragment key={`text-${idx}`}>
-          {text.slice(lastIndex, range.start)}
+          {normalizedText.slice(lastIndex, range.start)}
         </React.Fragment>
       );
     }
     // Matched highlighted segment
     elements.push(
       <mark key={`mark-${idx}`} className={highlightClassName}>
-        {text.slice(range.start, range.end)}
+        {normalizedText.slice(range.start, range.end)}
       </mark>
     );
     lastIndex = range.end;
   });
 
   // Remaining segment after the last match
-  if (lastIndex < text.length) {
+  if (lastIndex < normalizedText.length) {
     elements.push(
-      <React.Fragment key="text-end">{text.slice(lastIndex)}</React.Fragment>
+      <React.Fragment key="text-end">
+        {normalizedText.slice(lastIndex)}
+      </React.Fragment>
     );
   }
 
@@ -173,20 +176,21 @@ export function highlightInHtml(
     if (tag) return tag;
     if (!textNode) return "";
 
-    const ranges = findMatchRanges(textNode, query);
-    if (ranges.length === 0) return textNode;
+    const normalizedNode = textNode.normalize("NFC");
+    const ranges = findMatchRanges(normalizedNode, query);
+    if (ranges.length === 0) return normalizedNode;
 
     let result = "";
     let lastIndex = 0;
     for (const r of ranges) {
-      result += textNode.slice(lastIndex, r.start);
-      result += `<mark class="search-highlight ${highlightClassName}">${textNode.slice(
+      result += normalizedNode.slice(lastIndex, r.start);
+      result += `<mark class="search-highlight ${highlightClassName}">${normalizedNode.slice(
         r.start,
         r.end
       )}</mark>`;
       lastIndex = r.end;
     }
-    result += textNode.slice(lastIndex);
+    result += normalizedNode.slice(lastIndex);
     return result;
   });
 }
@@ -199,7 +203,7 @@ export function getSnippetWithContext(
   query?: string | null,
   maxLength: number = 150
 ): string {
-  const plainText = stripHtml(content);
+  const plainText = stripHtml(content).normalize("NFC");
   if (!plainText) return "";
 
   if (!query || !query.trim()) {

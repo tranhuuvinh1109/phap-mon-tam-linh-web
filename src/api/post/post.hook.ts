@@ -76,6 +76,15 @@ export const useCreatePost = (
         queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY],
       });
       queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY_ORDER_BY_CHAPTER],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_NEXT_AUDIO_POST],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_HOME_BACH_THOAI_POSTS],
+      });
+      queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
       });
       options?.onSuccess?.(...args);
@@ -349,6 +358,15 @@ export const useUpdatePost = (
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY_ORDER_BY_CHAPTER],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_NEXT_AUDIO_POST],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_HOME_BACH_THOAI_POSTS],
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],

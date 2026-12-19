@@ -32,7 +32,8 @@ import { useUpdatePost } from "@/api/post";
 import type { PostItemType, UpdatePostPayloadType } from "@/api/post/post.type";
 import { Button } from "@/components/ui";
 import { ContentType } from "@/enums";
-import { slugify } from "@/lib/utils";
+import { getAudioDuration, slugify } from "@/lib/utils";
+import { AudioUpload } from "../create-post/components/audio-upload";
 import { NiemKinhStepEditor } from "../create-post/components/niem-kinh-step-editor";
 import { RichTextEditor } from "../create-post/components/rich-text-editor";
 import { PdfUpload } from "../create-post/components/pdf-upload";
@@ -44,7 +45,15 @@ import {
   KHAI_THI_DEFAULT_THUMBNAIL,
   NGOI_NHA_NHO_ID,
 } from "@/constants";
-import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNgoiNhaNho, isNiemKinh, isPostStepType } from "../utils/content-type";
+import {
+  allowsGroupCategory,
+  isBachThoaiPhatPhap,
+  isBachThoaiPhatPhapCategory,
+  isKhaiThi,
+  isNgoiNhaNho,
+  isNiemKinh,
+  isPostStepType,
+} from "../utils/content-type";
 import {
   extractBlobUrls,
   mergePendingImageMaps,
@@ -125,7 +134,11 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   const [selectedChildId, setSelectedChildId] = useState(initialChildId);
   const hasInitializedCategoryRef = useRef(false);
   const [groupId, setGroupId] = useState(post?.groupId || post?.group?.id || "");
-  const [type, setType] = useState<ContentType>(post?.type || ContentType.NORMAL);
+  const [type, setType] = useState<ContentType>(
+    isBachThoaiPhatPhapCategory(post)
+      ? ContentType.AUDIO
+      : post?.type || ContentType.NORMAL
+  );
   const [thumbnailUrl, setThumbnailUrl] = useState(post?.thumbnailUrl || "");
   const [content, setContent] = useState(initialContentStr);
   const [pendingEditorImagesMap, setPendingEditorImagesMap] = useState<
@@ -142,6 +155,13 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
     []
   );
   const [audioUrl, setAudioUrl] = useState(post?.audio?.audioUrl || "");
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioDuration, setAudioDuration] = useState<number | null>(
+    post?.audio?.duration ?? null
+  );
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const [showManualAudioUrl, setShowManualAudioUrl] = useState(false);
 
   // Attachment state
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -268,12 +288,21 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       }
 
       setGroupId(post.groupId || post.group?.id || "");
-      setType(post.type || ContentType.NORMAL);
+      setType(
+        isBachThoaiPhatPhapCategory(post)
+          ? ContentType.AUDIO
+          : post.type || ContentType.NORMAL
+      );
       setThumbnailUrl(post.thumbnailUrl || "");
       setContent(initialContentStr);
       setPendingEditorImagesMap(new Map());
       setIsUploadingEditorImages(false);
       setAudioUrl(post.audio?.audioUrl || "");
+      setAudioFile(null);
+      setAudioDuration(post.audio?.duration ?? null);
+      setIsUploadingAudio(false);
+      setAudioProgress(0);
+      setShowManualAudioUrl(false);
       setAttachmentUrl(post.attachment?.fileUrl || "");
       setAttachmentName(post.attachment?.fileName || "");
       setAttachmentSize(post.attachment?.fileSize || null);
@@ -486,6 +515,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       thumbnailUrl !== (post.thumbnailUrl || "") ||
       content !== initialContentStr ||
       audioUrl !== (post.audio?.audioUrl || "") ||
+      audioFile !== null ||
       pdfFile !== null ||
       isAttachmentDeleted ||
       isVerifiedFromOrigin !== Boolean(post.isVerifiedFromOrigin)
@@ -501,6 +531,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
     thumbnailUrl,
     content,
     audioUrl,
+    audioFile,
     initialContentStr,
     pdfFile,
     isAttachmentDeleted,
@@ -651,6 +682,62 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       return;
     }
 
+    if (type === ContentType.AUDIO && !audioFile && !audioUrl.trim()) {
+      const errText =
+        "Vui lòng chọn tệp âm thanh .mp3 hoặc nhập đường dẫn Audio URL!";
+      setSubmitError(errText);
+      toast.error(errText);
+      return;
+    }
+
+    // Upload replacement MP3 to R2 (folder: 'mp3') if selected
+    let uploadedAudioPayload: UpdatePostPayloadType["audio"] = undefined;
+    const initialAudioUrl = (post.audio?.audioUrl || "").trim();
+
+    if (type === ContentType.AUDIO) {
+      if (audioFile) {
+        setIsUploadingAudio(true);
+        setAudioProgress(0);
+        try {
+          const audioRes = await uploadFile(audioFile, (pct) =>
+            setAudioProgress(pct)
+          );
+          let resolvedDuration = audioDuration;
+          if (!resolvedDuration || resolvedDuration <= 0) {
+            resolvedDuration = await getAudioDuration(audioFile);
+          }
+          const roundedDuration =
+            resolvedDuration && resolvedDuration > 0
+              ? Math.round(resolvedDuration)
+              : undefined;
+
+          uploadedAudioPayload = {
+            audioUrl: audioRes.url,
+            duration: roundedDuration,
+            fileSize: audioFile.size,
+            mimeType: audioFile.type || "audio/mpeg",
+          };
+        } catch {
+          setIsUploadingAudio(false);
+          const errText =
+            "Lỗi khi tải tệp MP3 lên Cloudflare R2. Vui lòng thử lại.";
+          setSubmitError(errText);
+          toast.error(errText);
+          return;
+        }
+        setIsUploadingAudio(false);
+      } else if (
+        audioUrl.trim() &&
+        (audioUrl.trim() !== initialAudioUrl ||
+          type !== (post.type || ContentType.NORMAL) ||
+          !post.audio)
+      ) {
+        uploadedAudioPayload = {
+          audioUrl: audioUrl.trim(),
+        };
+      }
+    }
+
     let uploadedFileUrl = isAttachmentDeleted
       ? undefined
       : attachmentUrl.trim() || undefined;
@@ -754,11 +841,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
             mimeType: img.mimeType,
           }))
           : undefined,
-      ...(type === ContentType.AUDIO && audioUrl.trim()
+      ...(uploadedAudioPayload
         ? {
-          audio: {
-            audioUrl: audioUrl.trim(),
-          },
+          audio: uploadedAudioPayload,
         }
         : {}),
       ...(uploadedFileUrl
@@ -1338,22 +1423,58 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                     </div>
                   </div>
 
-                  {/* 5. Audio URL (if Audio Post) */}
+                  {/* 5. Audio MP3 Upload & Preview (if Audio Post / Bạch thoại Phật pháp) */}
                   {type === ContentType.AUDIO && (
-                    <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 space-y-2">
-                      <label className="block text-xs sm:text-sm font-semibold text-sky-900">
-                        Đường dẫn file âm thanh (Audio URL)
-                      </label>
-                      <input
-                        type="text"
-                        value={audioUrl}
-                        onChange={(e) => setAudioUrl(e.target.value)}
-                        placeholder="https://domain.com/audio/bai-giang.mp3"
-                        className="w-full rounded-xl border border-sky-300 bg-white px-3.5 py-2 text-xs sm:text-sm text-neutral-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                    <div className="rounded-2xl border border-[#EDE5D8] bg-[#FDFBF7]/90 p-4 space-y-3">
+                      <AudioUpload
+                        audioFile={audioFile}
+                        duration={audioDuration}
+                        existingAudioUrl={audioUrl}
+                        existingDuration={post.audio?.duration ?? null}
+                        existingFileSize={post.audio?.fileSize ?? null}
+                        submitActionLabel={
+                          post.status === "PENDING" || post.status === "REJECTED"
+                            ? "Lưu thay đổi / Duyệt bài"
+                            : "Lưu thay đổi"
+                        }
+                        isUploading={isUploadingAudio}
+                        uploadProgress={audioProgress}
+                        onChange={(file) => {
+                          setAudioFile(file);
+                          setSubmitError(null);
+                        }}
+                        onDurationChange={(dur) => setAudioDuration(dur)}
                       />
-                      <p className="text-[11px] text-sky-700">
-                        Hỗ trợ định dạng .mp3, .wav, .m4a.
-                      </p>
+
+                      <div className="pt-1 border-t border-[#EDE5D8]/80">
+                        <button
+                          type="button"
+                          onClick={() => setShowManualAudioUrl((prev) => !prev)}
+                          className="text-[11px] font-semibold text-amber-800 hover:text-amber-950 hover:underline transition cursor-pointer"
+                        >
+                          {showManualAudioUrl
+                            ? "Ẩn nhập đường dẫn Audio URL thủ công"
+                            : "Hoặc nhập / kiểm tra đường dẫn Audio URL thủ công"}
+                        </button>
+
+                        {showManualAudioUrl && (
+                          <div className="mt-2 space-y-1">
+                            <input
+                              type="text"
+                              value={audioUrl}
+                              disabled={Boolean(audioFile) || isUploadingAudio}
+                              onChange={(e) => setAudioUrl(e.target.value)}
+                              placeholder="https://domain.com/mp3/bai-giang.mp3"
+                              className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-neutral-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 disabled:bg-neutral-100 disabled:text-neutral-400"
+                            />
+                            <p className="text-[11px] text-neutral-500">
+                              {audioFile
+                                ? 'Đang ưu tiên sử dụng tệp MP3 mới vừa chọn từ máy tính. Bấm "Giữ file cũ" ở trên nếu muốn sửa URL thủ công.'
+                                : "Chỉ sửa trường này nếu bạn muốn trỏ trực tiếp tới một đường dẫn âm thanh có sẵn."}
+                            </p>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -1456,7 +1577,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={updatePostMutation.isPending}
+                    disabled={updatePostMutation.isPending || isUploadingAudio}
                     onClick={() => setCurrentStep(1)}
                     className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-neutral-200 text-neutral-700 hover:bg-white flex items-center gap-1.5"
                   >
@@ -1467,7 +1588,7 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={updatePostMutation.isPending}
+                    disabled={updatePostMutation.isPending || isUploadingAudio}
                     onClick={handleRequestClose}
                     className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-neutral-200 text-neutral-700 hover:bg-white"
                   >
@@ -1486,16 +1607,23 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                         updatePostMutation.isPending ||
                         isUploadingEditorImages ||
                         isUploadingPdf ||
+                        isUploadingAudio ||
                         !isDirty
                       }
                       onClick={() => handleSubmit(undefined, false)}
                       className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-amber-300 bg-white text-amber-900 hover:bg-amber-50 shadow-2xs disabled:opacity-50"
                     >
-                      {updatePostMutation.isPending || isUploadingEditorImages ? (
+                      {updatePostMutation.isPending ||
+                      isUploadingEditorImages ||
+                      isUploadingAudio ? (
                         <div className="flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           <span>
-                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                            {isUploadingAudio
+                              ? "Đang tải MP3..."
+                              : isUploadingEditorImages
+                              ? "Đang tải ảnh..."
+                              : "Đang lưu..."}
                           </span>
                         </div>
                       ) : (
@@ -1506,7 +1634,11 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       key="step1-next-btn"
                       type="button"
                       variant="golden"
-                      disabled={updatePostMutation.isPending || isUploadingEditorImages}
+                      disabled={
+                        updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingAudio
+                      }
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -1531,17 +1663,24 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                         updatePostMutation.isPending ||
                         isUploadingEditorImages ||
                         isUploadingPdf ||
+                        isUploadingAudio ||
                         !isDirty
                       }
                       onClick={() => handleSubmit(undefined, false)}
                       className="rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold border-amber-300 bg-white text-amber-900 hover:bg-amber-50 shadow-2xs disabled:opacity-50"
                     >
-                      {(updatePostMutation.isPending || isUploadingEditorImages) &&
+                      {(updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingAudio) &&
                       !isSubmittingWithApprove ? (
                         <div className="flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           <span>
-                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                            {isUploadingAudio
+                              ? "Đang tải MP3..."
+                              : isUploadingEditorImages
+                              ? "Đang tải ảnh..."
+                              : "Đang lưu..."}
                           </span>
                         </div>
                       ) : (
@@ -1557,17 +1696,24 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       disabled={
                         updatePostMutation.isPending ||
                         isUploadingEditorImages ||
-                        isUploadingPdf
+                        isUploadingPdf ||
+                        isUploadingAudio
                       }
                       onClick={() => handleSubmit(undefined, true)}
                       className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5"
                     >
-                      {(updatePostMutation.isPending || isUploadingEditorImages) &&
+                      {(updatePostMutation.isPending ||
+                        isUploadingEditorImages ||
+                        isUploadingAudio) &&
                       isSubmittingWithApprove ? (
                         <div className="flex items-center gap-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           <span>
-                            {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang duyệt..."}
+                            {isUploadingAudio
+                              ? "Đang tải MP3..."
+                              : isUploadingEditorImages
+                              ? "Đang tải ảnh..."
+                              : "Đang duyệt..."}
                           </span>
                         </div>
                       ) : (
@@ -1589,16 +1735,23 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       updatePostMutation.isPending ||
                       isUploadingEditorImages ||
                       isUploadingPdf ||
+                      isUploadingAudio ||
                       !isDirty
                     }
                     onClick={() => handleSubmit(undefined, false)}
                     className="rounded-xl px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs disabled:opacity-50"
                   >
-                    {updatePostMutation.isPending || isUploadingEditorImages ? (
+                    {updatePostMutation.isPending ||
+                    isUploadingEditorImages ||
+                    isUploadingAudio ? (
                       <div className="flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         <span>
-                          {isUploadingEditorImages ? "Đang tải ảnh..." : "Đang lưu..."}
+                          {isUploadingAudio
+                            ? "Đang tải MP3..."
+                            : isUploadingEditorImages
+                            ? "Đang tải ảnh..."
+                            : "Đang lưu..."}
                         </span>
                       </div>
                     ) : (
