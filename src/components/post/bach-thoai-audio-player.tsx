@@ -10,6 +10,7 @@ import {
   Repeat,
   Share2,
   Shuffle,
+  SkipBack,
   SkipForward,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -212,30 +213,34 @@ export const BachThoaiAudioPlayer: React.FC<BachThoaiAudioPlayerProps> = ({
     seek(newTime);
   };
 
-  // Play Next Track
-  const handlePlayNext = () => {
-    // If post.nextPost is available and user is actively listening to current post
-    if (post.nextPost && post.nextPost.audioUrl && currentTrack?.id === post.id) {
+  const hasPrevEpisode = Boolean(post.prevPost?.slug);
+  const hasNextEpisode = Boolean(post.nextPost?.slug);
+
+  const navigateToEpisode = (target?: PostItemType["nextPost"]) => {
+    if (!target) return;
+
+    if (target.audioUrl) {
       playTrack({
-        id: post.nextPost.id,
-        title: post.nextPost.title,
-        slug: post.nextPost.slug,
-        authorName: post.nextPost.authorName || post.author?.name || "TT. Thích Minh Niệm",
-        categoryName: post.nextPost.categoryName || post.category?.name || "Bạch thoại Phật pháp",
-        categorySlug: post.nextPost.categorySlug || post.category?.slug || "bach-thoai-phat-phap",
-        thumbnailUrl: post.nextPost.thumbnailUrl || post.thumbnailUrl || undefined,
-        audioUrl: post.nextPost.audioUrl,
-        duration: post.nextPost.duration,
+        id: target.id,
+        title: target.title,
+        slug: target.slug,
+        authorName: target.authorName || post.author?.name || "TT. Thích Minh Niệm",
+        categoryName: target.categoryName || post.category?.name || "Bạch thoại Phật pháp",
+        categorySlug: target.categorySlug || post.category?.slug || "bach-thoai-phat-phap",
+        thumbnailUrl: target.thumbnailUrl || post.thumbnailUrl || undefined,
+        audioUrl: target.audioUrl,
+        duration: target.duration,
       });
-      return;
     }
 
-    const next = playNextTrack();
-    if (!next) {
-      setToastMessage("Đã là bài cuối cùng trong danh sách!");
-      setTimeout(() => setToastMessage(null), 2500);
+    if (target.slug) {
+      router.push(`/post/${target.slug}`);
     }
   };
+
+  // Play Previous / Next Episode (same chapter from API)
+  const handlePlayPrev = () => navigateToEpisode(post.prevPost);
+  const handlePlayNext = () => navigateToEpisode(post.nextPost);
 
   // Ensure track is active in store
   const ensureTrackActive = () => {
@@ -517,7 +522,7 @@ export const BachThoaiAudioPlayer: React.FC<BachThoaiAudioPlayerProps> = ({
           </div>
 
           {/* Main Audio Controls Row */}
-          <div className="flex items-center justify-between sm:justify-center sm:gap-10 md:gap-14 px-2 sm:px-6">
+          <div className="flex items-center justify-between sm:justify-center sm:gap-8 md:gap-12 px-2 sm:px-6">
             {/* Shuffle Toggle */}
             <button
               type="button"
@@ -528,6 +533,22 @@ export const BachThoaiAudioPlayer: React.FC<BachThoaiAudioPlayerProps> = ({
               }`}
             >
               <Shuffle className="h-5 w-5" />
+            </button>
+
+            {/* Previous Episode */}
+            <button
+              type="button"
+              onClick={handlePlayPrev}
+              disabled={!hasPrevEpisode}
+              aria-label="Tập trước đó"
+              title={hasPrevEpisode ? "Quay về tập trước đó" : "Đây là tập đầu tiên trong chap"}
+              className={`p-2.5 rounded-xl transition ${
+                hasPrevEpisode
+                  ? "text-neutral-600 hover:text-amber-800 active:scale-95 cursor-pointer"
+                  : "text-neutral-300 opacity-40 cursor-not-allowed"
+              }`}
+            >
+              <SkipBack className="h-5 w-5" />
             </button>
 
             {/* Replay -15s Button */}
@@ -626,13 +647,18 @@ export const BachThoaiAudioPlayer: React.FC<BachThoaiAudioPlayerProps> = ({
               </svg>
             </button>
 
-            {/* Next Track */}
+            {/* Next Episode */}
             <button
               type="button"
               onClick={handlePlayNext}
-              aria-label="Bài tiếp theo"
-              title="Phát bài tiếp theo"
-              className="p-2.5 rounded-xl text-neutral-400 transition hover:text-amber-800 active:scale-95 cursor-pointer"
+              disabled={!hasNextEpisode}
+              aria-label="Tập tiếp theo"
+              title={hasNextEpisode ? "Qua tập tiếp theo" : "Đã là tập cuối cùng trong chap"}
+              className={`p-2.5 rounded-xl transition ${
+                hasNextEpisode
+                  ? "text-neutral-600 hover:text-amber-800 active:scale-95 cursor-pointer"
+                  : "text-neutral-300 opacity-40 cursor-not-allowed"
+              }`}
             >
               <SkipForward className="h-5 w-5" />
             </button>

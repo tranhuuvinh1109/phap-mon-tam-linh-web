@@ -192,6 +192,7 @@ export interface PostItemType {
   status: PostApprovalStatus;
   isVerifiedFromOrigin: boolean;
   rejectReason?: string | null;
+  prevPost?: NextAudioTrackType | null;
   nextPost?: NextAudioTrackType | null;
   deletedAt?: string | null;
   createdAt: string;
