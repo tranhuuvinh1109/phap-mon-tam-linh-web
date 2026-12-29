@@ -17,6 +17,7 @@ import {
   deletePost,
   getPendingPostsCount,
   getRejectedPostsCount,
+  getGioiThieuPosts,
   getNiemKinhPosts,
   getNgoiNhaNhoPosts,
   getNextAudioPost,
@@ -83,6 +84,9 @@ export const useCreatePost = (
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_HOME_BACH_THOAI_POSTS],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS],
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
@@ -228,6 +232,24 @@ export const useGetNiemKinhPosts = (
   });
 };
 
+export type UseGetGioiThieuPostsOptions = Omit<
+  UseQueryOptions<GetPostsResponse, AxiosError>,
+  "queryKey" | "queryFn"
+>;
+
+/**
+ * Query hook to fetch posts in category "Giới thiệu về Pháp Môn Tâm Linh" via GET /posts/gioi-thieu-ve-phap-mon-tam-linh
+ */
+export const useGetGioiThieuPosts = (
+  options?: UseGetGioiThieuPostsOptions
+): UseQueryResult<GetPostsResponse, AxiosError> => {
+  return useQuery({
+    queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS],
+    queryFn: () => getGioiThieuPosts(),
+    ...options,
+  });
+};
+
 export type UseGetHomeBachThoaiPostsOptions = Omit<
   UseQueryOptions<GetPostsResponse, AxiosError>,
   "queryKey" | "queryFn"
@@ -369,6 +391,9 @@ export const useUpdatePost = (
         queryKey: [QueryKeyEnum.GET_HOME_BACH_THOAI_POSTS],
       });
       queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS],
+      });
+      queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_NGOI_NHA_NHO_POSTS],
       });
       queryClient.invalidateQueries({
@@ -413,6 +438,9 @@ export const useDeletePost = (
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS],
       });
       queryClient.invalidateQueries({
         queryKey: [QueryKeyEnum.GET_PENDING_POSTS_COUNT],
@@ -476,6 +504,7 @@ export const useApprovePost = (
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY] });
+      queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_PENDING_POSTS_COUNT] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_REJECTED_POSTS_COUNT] });
       queryClient.invalidateQueries({ queryKey: ["posts-search"] });
@@ -501,6 +530,7 @@ export const useRejectPost = (
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_POSTS_BY_CATEGORY] });
+      queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_GIOI_THIEU_POSTS] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_PENDING_POSTS_COUNT] });
       queryClient.invalidateQueries({ queryKey: [QueryKeyEnum.GET_REJECTED_POSTS_COUNT] });
       queryClient.invalidateQueries({ queryKey: ["posts-search"] });

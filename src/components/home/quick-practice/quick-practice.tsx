@@ -77,8 +77,8 @@ export const QuickPractice: React.FC<QuickPracticeProps> = ({
         </div>
       </div>
 
-      {/* Grid of 5 Category Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5 md:grid-cols-5">
+      {/* Grid of Category Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-6">
         {items.map((item) => (
           <Link
             key={item.id}

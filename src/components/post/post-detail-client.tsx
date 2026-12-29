@@ -175,6 +175,9 @@ export const PostDetailClient: React.FC = () => {
     if (pathname?.includes("/ngoi-nha-nho")) return "ngoi-nha-nho";
     if (pathname?.includes("/khai-thi")) return "khai-thi";
     if (pathname?.includes("/niem-kinh")) return "niem-kinh";
+    if (pathname?.includes("/gioi-thieu-ve-phap-mon-tam-linh")) {
+      return "gioi-thieu-ve-phap-mon-tam-linh";
+    }
     if (pathname?.includes("/thap-huong-ban-tho-phat")) return "thap-huong-ban-tho-phat";
     return "bach-thoai-phat-phap";
   }, [
@@ -190,6 +193,9 @@ export const PostDetailClient: React.FC = () => {
     if (currentCategorySlug === "ngoi-nha-nho") return "Ngôi Nhà Nhỏ";
     if (currentCategorySlug === "khai-thi") return "Khai thị";
     if (currentCategorySlug === "niem-kinh") return "Niệm kinh";
+    if (currentCategorySlug === "gioi-thieu-ve-phap-mon-tam-linh") {
+      return "Giới thiệu về Pháp Môn Tâm Linh";
+    }
     if (currentCategorySlug === "thap-huong-ban-tho-phat") return "Thắp hương bàn thờ Phật";
     return "Bạch thoại Phật pháp";
   }, [displayPost?.category?.name, currentCategorySlug]);
@@ -200,9 +206,11 @@ export const PostDetailClient: React.FC = () => {
       ? "bach-thoai"
       : currentCategorySlug === "niem-kinh"
         ? "practice"
-        : currentCategorySlug === "thap-huong-ban-tho-phat"
+        : currentCategorySlug === "gioi-thieu-ve-phap-mon-tam-linh"
           ? "practice"
-          : currentCategorySlug;
+          : currentCategorySlug === "thap-huong-ban-tho-phat"
+            ? "practice"
+            : currentCategorySlug;
 
   // Find dedicated PDF attachment from post attachments or attachment field
   const pdfAttachment = useMemo(() => {

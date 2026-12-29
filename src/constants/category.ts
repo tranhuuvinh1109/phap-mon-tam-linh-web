@@ -22,6 +22,9 @@ export const PHONG_SINH_ID = '6eeab3ea-d8cc-48aa-841b-593b47a0ce77';
 
 export const PHAT_NGUYEN_SLUG = 'phat-nguyen';
 
+export const GIOI_THIEU_SLUG = 'gioi-thieu-ve-phap-mon-tam-linh';
+export const GIOI_THIEU_ID = 'df2a74fd-65a6-48d4-a12d-75b20054de10';
+
 export const THAP_HUONG_BAN_THO_PHAT_SLUG = 'thap-huong-ban-tho-phat';
 export const THAP_HUONG_BAN_THO_PHAT_ID = '1416d469-5932-4ad7-9703-78122ae071d7';
 

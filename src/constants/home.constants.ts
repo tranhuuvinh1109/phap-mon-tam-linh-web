@@ -48,6 +48,16 @@ export interface QuickPracticeItem {
 
 export const QUICK_PRACTICE_ITEMS: QuickPracticeItem[] = [
   {
+    id: "gioi-thieu",
+    title: "Giới thiệu về Pháp Môn Tâm Linh",
+    subtitle: "Giới thiệu về Pháp Môn",
+    iconType: "gioi-thieu.png",
+    bgClass: "bg-[#FFF6E3]",
+    borderClass: "border-[#FFE5B4]",
+    textClass: "text-[#B46A10]",
+    href: "/gioi-thieu-ve-phap-mon-tam-linh",
+  },
+  {
     id: "kinh",
     title: "Niệm kinh",
     subtitle: "Hướng dẫn niệm kinh bài tập hàng ngày",
