@@ -16,7 +16,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { CategoryItemType } from "@/api/category";
 import { uploadFile } from "@/api/file";
 import { useGetGroups } from "@/api/group";
-import { useCreatePost } from "@/api/post";
+import { useCreatePost, useGetPostsCategoryOrderByChapter } from "@/api/post";
 import { BACH_THOAI_DEFAULT_THUMBNAIL, KHAI_THI_DEFAULT_THUMBNAIL, NGOI_NHA_NHO_ID } from "@/constants";
 import { CreatePostPayloadType, PostItemType } from "@/api/post/post.type";
 import { Button } from "@/components/ui";
@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { CreatePostFormValues } from "../../types/post-form.type";
 import { allowsGroupCategory, isBachThoaiPhatPhap, isKhaiThi, isNgoiNhaNho, isNiemKinh, isPostStepType } from "../../utils/content-type";
+import { type ChapterOptionItem, mergeChapterOptions } from "../../utils/chapter-fields";
 import {
   extractBlobUrls,
   mergePendingImageMaps,
@@ -34,6 +35,7 @@ import {
 } from "../../utils/editor-blob-images";
 import { syncOriginInContent } from "../../utils/origin-content";
 import { AudioUpload } from "./audio-upload";
+import { ChapterSelectField } from "./chapter-select-field";
 
 /**
  * Check if metadata is absent or empty
@@ -89,6 +91,8 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
   const [pendingEditorImagesMap, setPendingEditorImagesMap] = useState<
     Map<string, File>
   >(new Map());
+  const [customChapters, setCustomChapters] = useState<ChapterOptionItem[]>([]);
+  const [isPendingChapterCreate, setIsPendingChapterCreate] = useState(false);
 
   const handlePendingEditorImagesChange = useCallback(
     (incomingMap: Map<string, File>) => {
@@ -148,6 +152,22 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
     groupQueryParams,
     { enabled: isGroupSupported }
   );
+
+  // Load existing chapters for the selected Bạch thoại Phật Pháp category
+  const {
+    data: categoryChapterGroups,
+    isLoading: isLoadingChapters,
+  } = useGetPostsCategoryOrderByChapter(
+    {
+      category_id: formValues.categoryId,
+      status: "ALL",
+    },
+    { enabled: Boolean(isBachThoaiPost && formValues.categoryId) }
+  );
+
+  const chapterOptions = useMemo(() => {
+    return mergeChapterOptions(categoryChapterGroups, customChapters);
+  }, [categoryChapterGroups, customChapters]);
 
   // Filter groups by category rules
   const groups = useMemo(() => {
@@ -256,6 +276,13 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
     setSubmitError(null);
 
     if (!isValid) return;
+
+    if (isBachThoaiPost && isPendingChapterCreate) {
+      toast.error(
+        'Vui lòng bấm "Áp dụng" hoặc "Huỷ" phần tạo chapter mới trước khi tạo bài viết!'
+      );
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -430,6 +457,14 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
                 : undefined,
             fileSize: formValues.audioFile?.size,
             mimeType: formValues.audioFile?.type || "audio/mpeg",
+            ...(isBachThoaiPost &&
+              formValues.chapter !== null &&
+              formValues.chapter !== undefined && {
+                chapter: formValues.chapter,
+                chapterTitle:
+                  formValues.chapterTitle?.trim() ||
+                  `Quyển ${formValues.chapter}`,
+              }),
           },
         }),
         ...(uploadedFileUrl && {
@@ -490,6 +525,13 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
       if (autoTitle) {
         updates.title = autoTitle;
         updates.slug = slugify(autoTitle);
+      }
+
+      if (formValues.chapter === null || formValues.chapter === undefined) {
+        toast(
+          "Bạn chưa chọn Quyển (Chapter) cho bài Bạch thoại Phật Pháp. Vui lòng chọn quyển ở mục bên trên!",
+          { icon: "⚠️" }
+        );
       }
     }
 
@@ -722,6 +764,28 @@ export const StepPostDetails: React.FC<StepPostDetailsProps> = ({
             }}
           />
         </div>
+      )}
+
+      {isBachThoaiPost && (
+        <ChapterSelectField
+          categoryName={category?.name}
+          chapter={formValues.chapter}
+          chapterTitle={formValues.chapterTitle}
+          options={chapterOptions}
+          isLoading={isLoadingChapters}
+          onSelectChapter={(chapter, chapterTitle) => {
+            onChangeFormValues({ chapter, chapterTitle });
+            setValidationSuccess(null);
+            setSubmitError(null);
+          }}
+          onAddCustomChapter={(option) => {
+            setCustomChapters((prev) => {
+              const filtered = prev.filter((c) => c.chapter !== option.chapter);
+              return [...filtered, option];
+            });
+          }}
+          onPendingCreateStateChange={setIsPendingChapterCreate}
+        />
       )}
 
       {formValues.contentType === ContentType.AUDIO && (

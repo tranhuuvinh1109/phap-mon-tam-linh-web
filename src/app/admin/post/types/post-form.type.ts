@@ -16,6 +16,8 @@ export interface CreatePostFormValues {
   audioUrl?: string | null;
   audioKey?: string | null;
   audioDuration?: number | null;
+  chapter?: number | null;
+  chapterTitle?: string | null;
   pdfFile?: File | null;
   fileUrl?: string | null;
   fileName?: string | null;

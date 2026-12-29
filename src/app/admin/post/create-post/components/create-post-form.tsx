@@ -28,6 +28,8 @@ export const CreatePostForm: React.FC = () => {
     thumbnail: null,
     thumbnailPreview: null,
     audioFile: null,
+    chapter: null,
+    chapterTitle: null,
     content: "",
   });
 
@@ -48,6 +50,8 @@ export const CreatePostForm: React.FC = () => {
       categoryId,
       contentType,
       groupId: prev.categoryId === categoryId ? prev.groupId : "",
+      chapter: prev.categoryId === categoryId ? prev.chapter : null,
+      chapterTitle: prev.categoryId === categoryId ? prev.chapterTitle : null,
     }));
     setCurrentStep(2);
   };

@@ -55,6 +55,11 @@ import {
   isPostStepType,
 } from "../utils/content-type";
 import {
+  buildAudioUpdatePayload,
+  suggestChapterTitle,
+  validateChapterInput,
+} from "../utils/chapter-fields";
+import {
   extractBlobUrls,
   mergePendingImageMaps,
   uploadAndReplaceBlobImages,
@@ -159,6 +164,14 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   const [audioDuration, setAudioDuration] = useState<number | null>(
     post?.audio?.duration ?? null
   );
+  const [chapter, setChapter] = useState(
+    post?.audio?.chapter !== null && post?.audio?.chapter !== undefined
+      ? String(post.audio.chapter)
+      : ""
+  );
+  const [chapterTitle, setChapterTitle] = useState(
+    post?.audio?.chapterTitle || ""
+  );
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   const [audioProgress, setAudioProgress] = useState(0);
   const [showManualAudioUrl, setShowManualAudioUrl] = useState(false);
@@ -194,7 +207,11 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   const [showReloadConfirm, setShowReloadConfirm] = useState(false);
 
   // Validation & Submit error
-  const [errors, setErrors] = useState<{ title?: string; slug?: string }>({});
+  const [errors, setErrors] = useState<{
+    title?: string;
+    slug?: string;
+    chapter?: string;
+  }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Fetch categories for dropdown
@@ -300,6 +317,12 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       setAudioUrl(post.audio?.audioUrl || "");
       setAudioFile(null);
       setAudioDuration(post.audio?.duration ?? null);
+      setChapter(
+        post.audio?.chapter !== null && post.audio?.chapter !== undefined
+          ? String(post.audio.chapter)
+          : ""
+      );
+      setChapterTitle(post.audio?.chapterTitle || "");
       setIsUploadingAudio(false);
       setAudioProgress(0);
       setShowManualAudioUrl(false);
@@ -401,16 +424,25 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   }, [categoryId, selectedCategory, post]);
 
   // Detect if current post is Bach Thoai Phat Phap
+  const effectiveCategory = useMemo(() => {
+    if (selectedCategory) return selectedCategory;
+    const initialPostCatId = post?.categoryId || post?.category?.id || "";
+    return categoryId === initialPostCatId ? post?.category : undefined;
+  }, [selectedCategory, categoryId, post]);
+
   const isBachThoai = useMemo(() => {
     return Boolean(
-      isBachThoaiPhatPhap(
-        categoryId,
-        selectedCategory?.slug || post?.category?.slug,
-        selectedCategory?.name || post?.category?.name,
-        selectedCategory?.parentId || post?.category?.parentId || post?.category?.parent?.id
-      )
+      selectedParentId === BACH_THOAI_PHAT_PHAP_ID ||
+        isBachThoaiPhatPhap(
+          categoryId,
+          effectiveCategory?.slug,
+          effectiveCategory?.name,
+          effectiveCategory?.parentId ??
+            (effectiveCategory as any)?.parent?.id ??
+            (selectedParentId || null)
+        )
     );
-  }, [categoryId, selectedCategory, post]);
+  }, [categoryId, selectedParentId, effectiveCategory]);
 
   // Detect if current post is Khai Thi
   const isKhaiThiPost = useMemo(() => {
@@ -505,6 +537,11 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
   // Compute if form has been modified (isDirty)
   const isDirty = useMemo(() => {
     if (!post) return false;
+    const initialChapterStr =
+      post.audio?.chapter !== null && post.audio?.chapter !== undefined
+        ? String(post.audio.chapter)
+        : "";
+    const initialChapterTitleStr = post.audio?.chapterTitle || "";
     return (
       title !== (post.title || "") ||
       slug !== (post.slug || "") ||
@@ -516,6 +553,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
       content !== initialContentStr ||
       audioUrl !== (post.audio?.audioUrl || "") ||
       audioFile !== null ||
+      (isBachThoai &&
+        (chapter.trim() !== initialChapterStr ||
+          chapterTitle.trim() !== initialChapterTitleStr.trim())) ||
       pdfFile !== null ||
       isAttachmentDeleted ||
       isVerifiedFromOrigin !== Boolean(post.isVerifiedFromOrigin)
@@ -532,6 +572,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
     content,
     audioUrl,
     audioFile,
+    isBachThoai,
+    chapter,
+    chapterTitle,
     initialContentStr,
     pdfFile,
     isAttachmentDeleted,
@@ -647,17 +690,30 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
 
   // Validate step 1 fields
   const validateStep1 = () => {
-    const newErrors: { title?: string; slug?: string } = {};
+    const newErrors: { title?: string; slug?: string; chapter?: string } = {};
     if (!title.trim()) {
       newErrors.title = "Tiêu đề không được để trống";
     }
     if (!slug.trim()) {
       newErrors.slug = "Đường dẫn slug không được để trống";
     }
+    if (isBachThoai) {
+      const chapterError = validateChapterInput(
+        chapter,
+        post?.audio?.chapter !== null && post?.audio?.chapter !== undefined
+      );
+      if (chapterError) {
+        newErrors.chapter = chapterError;
+      }
+    }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      toast.error("Vui lòng nhập đầy đủ tiêu đề và slug bài viết!");
+      toast.error(
+        newErrors.chapter && !newErrors.title && !newErrors.slug
+          ? newErrors.chapter
+          : "Vui lòng kiểm tra lại thông tin bài viết!"
+      );
       return false;
     }
 
@@ -737,6 +793,15 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
         };
       }
     }
+
+    const finalAudioPayload = buildAudioUpdatePayload({
+      baseAudio: uploadedAudioPayload,
+      isBachThoai,
+      chapterStr: chapter,
+      chapterTitleStr: chapterTitle,
+      initialChapter: post.audio?.chapter,
+      initialChapterTitle: post.audio?.chapterTitle,
+    });
 
     let uploadedFileUrl = isAttachmentDeleted
       ? undefined
@@ -841,9 +906,9 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
             mimeType: img.mimeType,
           }))
           : undefined,
-      ...(uploadedAudioPayload
+      ...(finalAudioPayload
         ? {
-          audio: uploadedAudioPayload,
+          audio: finalAudioPayload,
         }
         : {}),
       ...(uploadedFileUrl
@@ -1422,6 +1487,89 @@ export const UpdatePostModal: React.FC<UpdatePostModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* 4.5 Chapter & Chapter Title (For Bạch thoại Phật pháp) */}
+                  {isBachThoai && (
+                    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <BookOpen className="h-4 w-4 text-amber-800" />
+                          <span className="text-xs sm:text-sm font-semibold text-neutral-800">
+                            Thông tin Quyển (Chapter) — Bạch thoại Phật pháp
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                            post.audio?.chapter
+                              ? "bg-amber-100 text-amber-900 border-amber-300"
+                              : "bg-neutral-100 text-neutral-600 border-neutral-200"
+                          }`}
+                        >
+                          {post.audio?.chapter
+                            ? `Hiện tại: ${post.audio.chapterTitle || `Quyển ${post.audio.chapter}`}`
+                            : "Chưa gán quyển trong DB"}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                            Số quyển (Chapter)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={chapter}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setChapterTitle((prevTitle) =>
+                                suggestChapterTitle(nextVal, prevTitle, chapter)
+                              );
+                              setChapter(nextVal);
+                              if (errors.chapter) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  chapter: undefined,
+                                }));
+                              }
+                            }}
+                            placeholder="Ví dụ: 1, 2, ... 12"
+                            className={`w-full rounded-xl border bg-white px-3.5 py-2 text-xs sm:text-sm text-neutral-900 outline-none transition focus:ring-2 ${
+                              errors.chapter
+                                ? "border-red-400 focus:border-red-500 focus:ring-red-200"
+                                : "border-neutral-200 focus:border-amber-600 focus:ring-amber-500/20"
+                            }`}
+                          />
+                          {errors.chapter ? (
+                            <p className="mt-1 text-xs text-red-600 font-medium">
+                              {errors.chapter}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[11px] text-neutral-500">
+                              Số nguyên &gt;= 1 để gom nhóm hiển thị trên kệ sách.
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                            Tên quyển (Chapter Title)
+                          </label>
+                          <input
+                            type="text"
+                            value={chapterTitle}
+                            onChange={(e) => setChapterTitle(e.target.value)}
+                            placeholder="Ví dụ: Quyển 1"
+                            className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-neutral-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20"
+                          />
+                          <p className="mt-1 text-[11px] text-neutral-500">
+                            Tự gợi ý &quot;Quyển &#123;số&#125;&quot; khi đổi số quyển; có thể sửa tự do.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* 5. Audio MP3 Upload & Preview (if Audio Post / Bạch thoại Phật pháp) */}
                   {type === ContentType.AUDIO && (

@@ -77,7 +77,9 @@ export interface CreatePostPayloadType {
 /**
  * Payload for updating an existing post (PATCH /posts/:id)
  */
-export interface UpdatePostPayloadType extends Partial<CreatePostPayloadType> {
+export interface UpdatePostPayloadType
+  extends Partial<Omit<CreatePostPayloadType, "audio">> {
+  audio?: Partial<CreatePostAudioPayloadType>;
   rejectReason?: string | null;
 }
 

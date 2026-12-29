@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
 import { useGetCategories, useGetCategoryTree } from "@/api/category";
@@ -164,17 +164,14 @@ export const AdminPostView: React.FC = () => {
     },
   });
 
-  const isSearchFirstRender = useRef(true);
-
   // Debounce search query to avoid spamming the backend and sync to URL
   useEffect(() => {
-    if (isSearchFirstRender.current) {
-      isSearchFirstRender.current = false;
+    const trimmed = searchQuery.trim();
+    if (trimmed === urlSearch.trim()) {
       return;
     }
 
     const timer = setTimeout(() => {
-      const trimmed = searchQuery.trim();
       setDebouncedSearch(trimmed);
       setCurrentPage(1);
 
@@ -199,7 +196,7 @@ export const AdminPostView: React.FC = () => {
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchQuery, pathname, router]);
+  }, [searchQuery, urlSearch, pathname, router]);
 
   const handlePageChange = (newPage: number) => {
     if (newPage < 1 || newPage > totalPages || newPage === currentPage) return;
