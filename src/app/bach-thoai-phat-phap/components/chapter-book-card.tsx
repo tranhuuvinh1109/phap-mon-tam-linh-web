@@ -17,6 +17,25 @@ export interface ChapterBookCardProps {
 export const CHAPTER_COVER_IMAGE = "/images/bach-thoai-phat-phap-bg-quyen-widget.png";
 
 /**
+ * Truncates long category names in the middle with ellipsis while keeping
+ * both the leading series name and trailing volume info (e.g. `(Bộ 2 quyển)`).
+ */
+export function truncateMiddle(
+  text: string,
+  maxLength = 38,
+  headLength = 20,
+  tailLength = 12
+): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) {
+    return trimmed;
+  }
+  const head = trimmed.slice(0, headLength).trimEnd();
+  const tail = trimmed.slice(-tailLength).trimStart();
+  return `${head} ... ${tail}`;
+}
+
+/**
  * Returns the illustration for the book cover based on chapter number
  */
 export function getBookCoverImage(_chapter?: number): string {
@@ -34,6 +53,7 @@ export const ChapterBookCard: React.FC<ChapterBookCardProps> = ({
   const coverImage = getBookCoverImage(chapter);
   const displayTitle = chapterItem.chapterTitle || `QUYỂN ${chapter}`;
   const displayCategoryName = categoryName || "Bạch Thoại Phật Pháp";
+  const coverCategoryName = truncateMiddle(displayCategoryName);
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -55,11 +75,10 @@ export const ChapterBookCard: React.FC<ChapterBookCardProps> = ({
           onSelect(chapter);
         }
       }}
-      className={`group relative flex cursor-pointer flex-col justify-start rounded-2xl p-2 text-left transition-all duration-300 outline-none sm:p-2.5 ${
-        isSelected
-          ? "border-2 border-amber-400 bg-amber-50/80 shadow-md ring-2 shadow-amber-300/30 ring-yellow-300/50"
-          : "border border-transparent hover:border-amber-300/80 hover:bg-yellow-50/60 hover:shadow-sm hover:shadow-amber-200/40"
-      }`}
+      className={`group relative flex cursor-pointer flex-col justify-start rounded-2xl p-2 text-left transition-all duration-300 outline-none sm:p-2.5 ${isSelected
+        ? "border-2 border-amber-400 bg-amber-50/80 shadow-md ring-2 shadow-amber-300/30 ring-yellow-300/50"
+        : "border border-transparent hover:border-amber-300/80 hover:bg-yellow-50/60 hover:shadow-sm hover:shadow-amber-200/40"
+        }`}
     >
       {/* 3D Hardcover Book Container */}
       <div className="relative flex aspect-[3/4.1] w-full shrink-0 overflow-hidden rounded-l-[3px] rounded-r-xl border border-amber-300/80 shadow-md shadow-amber-500/20 transition-transform duration-300 group-hover:-translate-y-1.5 group-hover:shadow-xl group-hover:shadow-amber-500/30">
@@ -85,8 +104,11 @@ export const ChapterBookCard: React.FC<ChapterBookCardProps> = ({
 
           {/* Category Name Header on Cover */}
           <div className="relative z-10 px-0.5 pt-1 text-center">
-            <span className="line-clamp-2 block font-serif text-[10px] leading-tight font-extrabold tracking-wider text-[#92400E] uppercase drop-shadow-[0_1px_0_rgba(255,255,255,0.75)] sm:text-[9px] xl:text-[12px]">
-              {displayCategoryName}
+            <span
+              title={displayCategoryName}
+              className="line-clamp-2 block font-serif text-[10px] leading-tight font-extrabold tracking-wider text-[#92400E] uppercase drop-shadow-[0_1px_0_rgba(255,255,255,0.75)] sm:text-[9px] xl:text-[10px]"
+            >
+              {coverCategoryName}
             </span>
             <div className="mx-auto mt-1 h-[1.5px] w-8 rounded-full bg-gradient-to-r from-transparent via-amber-500/70 to-transparent" />
           </div>
@@ -116,10 +138,10 @@ export const ChapterBookCard: React.FC<ChapterBookCardProps> = ({
       </div>
 
       {/* Book Metadata below the 3D book */}
-      <div className="mt-2.5 space-y-0.5">
+      <div className="mt-2.5 min-w-0 space-y-0.5">
         <h4
           title={displayTitle}
-          className="line-clamp-2 leading-tight font-bold text-amber-900 uppercase transition-colors group-hover:text-amber-600 text-base"
+          className="truncate leading-tight font-bold text-amber-900 uppercase transition-colors group-hover:text-amber-600 text-base"
         >
           {displayTitle}
         </h4>
