@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -23,7 +23,28 @@ import {
   formatMidnightIncenseText,
 } from './midnight-incense-badge';
 
-const STORAGE_KEY = 'countdown_calendar_widget_collapsed';
+let inMemoryWidgetCollapsed = false;
+const collapseListeners = new Set<() => void>();
+
+function subscribeCollapse(listener: () => void) {
+  collapseListeners.add(listener);
+  return () => {
+    collapseListeners.delete(listener);
+  };
+}
+
+function getCollapseSnapshot() {
+  return inMemoryWidgetCollapsed;
+}
+
+function getCollapseServerSnapshot() {
+  return false;
+}
+
+function setInMemoryWidgetCollapsed(nextState: boolean) {
+  inMemoryWidgetCollapsed = nextState;
+  collapseListeners.forEach((listener) => listener());
+}
 
 const formatPracticeText = (text: string): string => {
   if (!text) return '';
@@ -63,27 +84,14 @@ export const CountdownCalendarWidget: React.FC<CountdownCalendarWidgetProps> = (
   className,
 }) => {
   const { data: upcomingData } = useGetUpcomingImportantDate();
-  const [isCollapsed, setIsCollapsed] = useState(false);
-
-  // Restore user collapse state on client mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'true') {
-        setIsCollapsed(true);
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }, []);
+  const isCollapsed = useSyncExternalStore(
+    subscribeCollapse,
+    getCollapseSnapshot,
+    getCollapseServerSnapshot,
+  );
 
   const toggleCollapsed = (nextState: boolean) => {
-    setIsCollapsed(nextState);
-    try {
-      localStorage.setItem(STORAGE_KEY, String(nextState));
-    } catch {
-      // Ignore storage access errors
-    }
+    setInMemoryWidgetCollapsed(nextState);
   };
 
   // Fallback to today's date in Asia/Ho_Chi_Minh if no upcoming event or loading

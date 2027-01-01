@@ -26,6 +26,7 @@ import { parseNiemKinhContent } from "@/app/admin/post/types";
 import { isPostStepType } from "@/app/admin/post/utils/content-type";
 import { MainLayout } from "@/components/layout";
 import { PostContentRenderer } from "@/components/post/post-content-renderer";
+import { PostSwitcherBar } from "@/components/post/post-switcher-bar";
 import { NormalPostSkeleton } from "@/components/skeletons";
 import { useEvent } from "@/hooks";
 import { formatTime } from "@/lib/utils";
@@ -258,38 +259,12 @@ export const SingleCategoryPostView: React.FC<SingleCategoryPostViewProps> = ({
           {displayPost && (
             <>
               {/* Multiple Posts Switcher (if more than 1 post exists in this category) */}
-              {postsList.length > 1 && (
-                <div className="rounded-2xl border border-amber-200/90 bg-[#FDFBF7] p-3 sm:p-4 shadow-2xs">
-                  <div className="flex items-center justify-between mb-2.5">
-                    <span className="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-                      <BookOpen className="h-3.5 w-3.5 text-amber-700" />
-                      <span>Các bài {categoryTitle} ({postsList.length} bài)</span>
-                    </span>
-                    <span className="text-[11px] text-neutral-400">
-                      Chọn bài để xem chi tiết
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                    {postsList.map((p) => {
-                      const isCurrent = displayPost?.id === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setActivePostId(p.id)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${isCurrent
-                            ? "bg-amber-700 text-white shadow-2xs"
-                            : "bg-white text-neutral-700 border border-neutral-200 hover:border-amber-300 hover:bg-amber-50"
-                            }`}
-                        >
-                          {p.title}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <PostSwitcherBar
+                posts={postsList}
+                activePostId={displayPost?.id}
+                categoryLabel={categoryTitle}
+                onSelectPost={setActivePostId}
+              />
 
               <article className="overflow-hidden rounded-3xl border border-[#EDE5D8]/90 bg-white/95 p-5 shadow-xs sm:p-8 space-y-6">
                 {/* Category Badges & Social Actions */}

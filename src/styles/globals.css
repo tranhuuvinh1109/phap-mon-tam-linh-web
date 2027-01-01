@@ -34,6 +34,34 @@ body {
   }
 }
 
+@keyframes nudge-left {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes nudge-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+.animate-nudge-left {
+  animation: nudge-left 1.3s ease-in-out infinite;
+}
+
+.animate-nudge-right {
+  animation: nudge-right 1.3s ease-in-out infinite;
+}
+
 /* Rich Text / Quill Content Renderer Styling */
 .rich-post-content {
   color: #262626;

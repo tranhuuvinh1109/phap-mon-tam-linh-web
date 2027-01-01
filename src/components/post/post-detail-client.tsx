@@ -248,28 +248,38 @@ export const PostDetailClient: React.FC = () => {
             <button
               type="button"
               onClick={() => router.back()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#EDE5D8] bg-white/90 px-3.5 py-2 font-medium text-neutral-700 shadow-2xs transition hover:bg-neutral-50 hover:text-amber-800"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#EDE5D8] bg-white/90 px-3.5 py-2 font-medium whitespace-nowrap text-neutral-700 shadow-2xs transition hover:bg-neutral-50 hover:text-amber-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Quay lại</span>
             </button>
 
             {/* Breadcrumbs */}
-            <div className="flex items-center gap-1.5 truncate">
-              <Link href="/" className="flex items-center gap-1 hover:text-amber-700">
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+              <Link
+                href="/"
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap hover:text-amber-700"
+              >
                 <Home className="h-3 w-3" />
                 <span>Trang chủ</span>
               </Link>
-              <span>/</span>
+              <span className="shrink-0">/</span>
               {(displayPost?.category?.name || categoryName) && (
                 <>
-                  <Link href={categoryHref} className="font-medium text-amber-800 hover:underline">
+                  <Link
+                    href={categoryHref}
+                    title={displayPost?.category?.name || categoryName}
+                    className="max-w-[120px] shrink-0 truncate font-medium text-amber-800 hover:underline sm:max-w-[200px]"
+                  >
                     {displayPost?.category?.name || categoryName}
                   </Link>
-                  <span>/</span>
+                  <span className="shrink-0">/</span>
                 </>
               )}
-              <span className="max-w-[180px] truncate text-neutral-400 sm:max-w-xs">
+              <span
+                title={displayPost?.title || slug}
+                className="min-w-0 max-w-[180px] truncate text-neutral-400 sm:max-w-xs"
+              >
                 {displayPost?.title || slug}
               </span>
             </div>
