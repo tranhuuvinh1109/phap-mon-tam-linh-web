@@ -2,7 +2,7 @@
 
 import React from "react";
 
-import { useGetHomeBachThoaiPosts, useGetHomeKhaiThiPosts } from "@/api/post";
+import { useGetHomeKhaiThiPosts, useGetPostsCategoryOrderByChapter } from "@/api/post";
 import { useGetSettingById } from "@/api/setting";
 import {
   BachThoaiSection,
@@ -11,7 +11,10 @@ import {
   QuickPractice,
 } from "@/components/home";
 import { MainLayout } from "@/components/layout";
-import { FEATURE_FLAG_BACH_THOAI_PHAT_PHAP_WEB_ID } from "@/constants";
+import {
+  BACH_THOAI_PHAT_PHAP_SLUG,
+  FEATURE_FLAG_BACH_THOAI_PHAT_PHAP_WEB_ID,
+} from "@/constants";
 import {
   HERO_BANNER_DATA,
   QUICK_PRACTICE_ITEMS,
@@ -23,9 +26,15 @@ export function HomeView() {
   );
   const isBachThoaiEnabled = bachThoaiSetting ? bachThoaiSetting.isEnabled : true;
 
-  const { data: bachThoaiPosts, isLoading: isBachThoaiLoading } = useGetHomeBachThoaiPosts(
-    { enabled: isBachThoaiEnabled }
-  );
+  const { data: bachThoaiGroups = [], isLoading: isBachThoaiLoading } =
+    useGetPostsCategoryOrderByChapter(
+      {
+        category_name: BACH_THOAI_PHAT_PHAP_SLUG,
+        limit: 12,
+        page: 1,
+      },
+      { enabled: isBachThoaiEnabled }
+    );
 
   const { data: khaiThiPostsData, isLoading: isKhaiThiLoading } = useGetHomeKhaiThiPosts();
 
@@ -47,7 +56,7 @@ export function HomeView() {
           {/* 3. Bạch thoại phật pháp (ẩn/hiện theo setting) */}
           {isBachThoaiEnabled && (
             <BachThoaiSection
-              posts={bachThoaiPosts?.data}
+              groups={bachThoaiGroups}
               isLoading={isBachThoaiLoading}
             />
           )}
